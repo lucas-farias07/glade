@@ -4,10 +4,10 @@ import unittest
 
 from textual.widgets import Input, Label
 
-from glade._mycel import account
+from glade._mycel import account, contacts
 from glade.ui import GladeApp
 from glade.ui.nickname import render
-from glade.ui.screens import LoginScreen, MenuScreen
+from glade.ui.screens import LoginScreen, ManageContactsScreen, MenuScreen, PickContactScreen
 from tests import FreshHome, instant_buttons, press, pubkey
 from tests.test_tui import SIZE, label, log_in
 
@@ -39,6 +39,21 @@ class MarkupInTypedText(FreshHome, unittest.IsolatedAsyncioTestCase):
             add.query_one("#key", Input).value = "glade:[/]:00"
             await press(pilot, "#add")
             self.assertIn("'[/]'", label(add))
+
+    async def test_a_damaged_contacts_file_is_explained_on_the_contact_screens_not_a_crash(self):
+        account.setup("bob", "", "")
+        contacts.CONTACT_FILE.write_text("{broken")
+        app = GladeApp()
+        async with app.run_test(size=SIZE) as pilot:
+            await log_in(pilot)
+            for button, screen in (("#text", PickContactScreen), ("#manage", ManageContactsScreen)):
+                await press(pilot, button)
+                self.assertIsInstance(app.screen, screen)
+                self.assertIn("damaged", label(app.screen))
+                await pilot.press("escape")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, MenuScreen)
+        self.assertEqual(contacts.CONTACT_FILE.read_text(), "{broken")
 
     def test_a_nickname_keeps_its_colour_but_loses_links_and_click_actions(self):
         self.assertEqual([s.style for s in render("[red]bob[/red]").spans], ["red"])

@@ -11,7 +11,16 @@ def load_contacts() -> dict:
     # {guid: {"nickname": str, "key": hex str}}
     if not CONTACT_FILE.exists():
         return {}
-    return json.loads(CONTACT_FILE.read_text())
+    try:
+        data = json.loads(CONTACT_FILE.read_text())
+        ok = isinstance(data, dict) and all(
+            isinstance(c, dict) and isinstance(c.get("nickname"), str) and isinstance(c.get("key"), str)
+            for c in data.values())
+    except ValueError:
+        ok = False
+    if not ok:   # never guess and never overwrite: the user can still fix or move the file
+        raise ValueError(f"The contacts file is damaged, nothing was changed: {CONTACT_FILE}")
+    return data
 
 
 def _save(contacts: dict) -> None:

@@ -50,6 +50,9 @@ class GladeApp(App):
         if isinstance(screen, ChatScreen) and screen.basket_changed(b):
             return
         if event == "received":
-            names = {c["key"]: c["nickname"] for c in load_contacts().values()}
+            try:
+                names = {c["key"]: c["nickname"] for c in load_contacts().values()}
+            except ValueError:   # damaged contacts file
+                names = {}
             who = names.get(b.from_addr) or f"unknown {fingerprint(bytes.fromhex(b.from_addr))[:9]}"
             self.notify(f"New message from {printable(who)}", markup=False)

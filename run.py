@@ -119,7 +119,11 @@ def network_settings() -> None:
 
 def pick_friend() -> tuple[str, str] | None:
     """Ask which friend to text. Returns (nickname, key hex) or None."""
-    friends = list(contacts.load_contacts().values())
+    try:
+        friends = list(contacts.load_contacts().values())
+    except ValueError as e:
+        print(e)
+        return None
     if not friends:
         print("No friends yet. Add one first.")
         return None
@@ -183,7 +187,10 @@ def run(transports=None) -> None:
     def incoming(event: str, b) -> None:   # runs on the transport's thread
         if event != "received":
             return
-        names = {c["key"]: c["nickname"] for c in contacts.load_contacts().values()}
+        try:
+            names = {c["key"]: c["nickname"] for c in contacts.load_contacts().values()}
+        except ValueError:   # damaged file: show the sender as unknown rather than lose the message notice
+            names = {}
         who = names.get(b.from_addr) or f"unknown {fingerprint(bytes.fromhex(b.from_addr))[:9]}"
         if now_chatting["key"] == b.from_addr:
             print(f"\n{printable(who)}: {printable(b.msg)}\n    {view.times(b, forager.me_hex)}\nyou-> ",

@@ -112,6 +112,13 @@ class ContactsTest(FreshHome):
             contacts.add_contact("carol", pubkey().hex())
         self.assertEqual(contacts.CONTACT_FILE.read_text(), "{broken")
 
+    def test_a_contacts_file_of_the_wrong_shape_is_reported_like_a_corrupt_one(self):
+        for bad in ("[]", "[1]", '{"a": 1}', '{"a": {"nickname": "x"}}', '{"a": {"nickname": 3, "key": "k"}}', '""'):
+            contacts.CONTACT_FILE.write_text(bad)
+            with self.assertRaisesRegex(ValueError, "damaged", msg=bad):
+                contacts.load_contacts()
+            self.assertEqual(contacts.CONTACT_FILE.read_text(), bad)
+
     def test_file_format_is_guid_to_nickname_and_key(self):
         key = pubkey().hex()
         contacts.add_contact("bob", key)

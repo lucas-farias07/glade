@@ -6,7 +6,7 @@ from textual.screen import Screen
 from textual.widgets import Button, Footer, Input, Label, ListItem, ListView, Static
 
 from glade._mycel.contacts import delete_contact, load_contacts, rename_contact
-from glade.ui.nickname import render
+from glade.ui.nickname import plain, render
 
 
 class ManageContactsScreen(Screen):
@@ -29,9 +29,19 @@ class ManageContactsScreen(Screen):
         self.reload()
 
     def reload(self) -> None:
-        contacts = load_contacts()
         lv = self.query_one("#list", ListView)
         lv.clear()
+        try:
+            contacts = load_contacts()
+        except ValueError as e:   # damaged file: say so, change nothing
+            contacts = {}
+            self.contacts = contacts
+            lv.index = None
+            self.query_one("#msg", Label).update(plain(str(e)))
+            for sel in ("#rename", "#delete"):
+                self.query_one(sel).disabled = True
+            self.query_one("#nick").display = False
+            return
         for guid, c in contacts.items():
             item = ListItem(Label(render(c["nickname"])))
             item.guid = guid

@@ -6,7 +6,7 @@ from textual.widgets import Button, Footer, Label, ListItem, ListView
 
 from glade._mycel.contacts import load_contacts
 from glade.forest.forager import Forager
-from glade.ui.nickname import render
+from glade.ui.nickname import plain, render
 from glade.ui.screens.chat import ChatScreen
 
 
@@ -27,7 +27,11 @@ class PickContactScreen(Screen):
         yield Footer()
 
     def on_mount(self) -> None:
-        contacts = load_contacts()
+        try:
+            contacts = load_contacts()
+        except ValueError as e:
+            self.query_one("#msg", Label).update(plain(str(e)))
+            return
         lv = self.query_one("#list", ListView)
         for c in contacts.values():
             item = ListItem(Label(render(c["nickname"])))

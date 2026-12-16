@@ -45,6 +45,25 @@ class ContactsTest(FreshHome):
             contacts.rename_contact(guid_of("bob"), "")
         self.assertEqual(names(), ["bob"])
 
+    def test_blank_and_padded_nicknames_are_cleaned_when_adding_and_renaming(self):
+        # regression, docs/bugs-m1.md bug 6: "   " was saved as a nickname, " bob " as itself
+        with self.assertRaises(ValueError):
+            contacts.add_contact("   ", pubkey().hex())
+        self.assertTrue(contacts.add_contact("  bob  ", pubkey().hex()))
+        self.assertEqual(names(), ["bob"])
+        self.assertFalse(contacts.add_contact("bob ", pubkey().hex()))        # same name once cleaned
+        contacts.add_contact("carol", pubkey().hex())
+        with self.assertRaises(ValueError):
+            contacts.rename_contact(guid_of("carol"), " \t ")
+        self.assertFalse(contacts.rename_contact(guid_of("carol"), " bob"))
+        self.assertTrue(contacts.rename_contact(guid_of("carol"), " caz "))
+        self.assertEqual(names(), ["bob", "caz"])
+
+    def test_renaming_a_contact_that_is_gone_is_a_clear_error(self):
+        with self.assertRaisesRegex(ValueError, "No such contact"):
+            contacts.rename_contact("no-such-id", "x")
+        self.assertEqual(contacts.load_contacts(), {})
+
     def test_deleting_something_that_is_not_there_changes_nothing(self):
         contacts.add_contact("bob", pubkey().hex())
         contacts.delete_contact("no-such-id")

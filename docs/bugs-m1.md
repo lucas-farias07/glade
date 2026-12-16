@@ -54,6 +54,25 @@ Nothing found is high. Status says what was done.
   are validated when added (`parse_key`), so the key can only be bad if `contacts.json` is edited by hand.
 - **Status:** fixed in "Refuse an unusable key or text with a ValueError": both become a `ValueError` with a clear message.
 
+## 6. Contacts accept a blank nickname, and rename does not strip (low)
+
+- **Where:** `glade/_mycel/contacts.py`, `add_contact()` and `rename_contact()`; the TUI's rename box
+  (`manage_contacts.py`) passes what was typed. Found by: probing the contacts layer while writing its unit tests.
+- **What:** `add_contact("   ", key)` saved a nickname of three spaces (a contact with an invisible name in the
+  list); renaming to spaces did the same; " bob " and "bob" were two different names; renaming an id that is gone
+  raised `KeyError`. `account.add_friend` stripped first, so only the rename box and direct callers were exposed.
+- **Reproduce:** `contacts.add_contact("   ", key)`, or type spaces in the rename box.
+- **Status:** fixed in "Clean nicknames in the contacts layer": both functions strip and refuse a blank one;
+  an unknown id is `ValueError("No such contact.")`.
+
+## 7. `Store()` leaves its connection open when the file is not a database (low)
+
+- **Where:** `glade/store/store.py`, `__init__`. Found by: a `ResourceWarning` while writing the corrupt-file test.
+- **What:** when the schema step fails (corrupt file, locked), the exception left the connection (and the file)
+  open until garbage collection.
+- **Status:** fixed in "Close the store's connection when opening it fails": the connection is closed
+  before the error goes up.
+
 ## Not fixed (user decides, or belongs to a later milestone)
 
 - **A user can add their own key as a contact** and send themself a message that can never be delivered

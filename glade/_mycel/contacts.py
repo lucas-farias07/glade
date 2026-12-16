@@ -24,6 +24,7 @@ def _save(contacts: dict) -> None:
 
 
 def add_contact(nickname, key) -> bool:
+    nickname = nickname.strip()
     if not nickname:
         raise ValueError("nickname required")
     key = parse_key(key).hex()  # ValueError if not a 32-byte hex Ed25519 key
@@ -37,9 +38,12 @@ def add_contact(nickname, key) -> bool:
     return True
 
 def rename_contact(guid, nickname) -> bool:
+    nickname = nickname.strip()
     if not nickname:
         raise ValueError("nickname required")
     contacts = load_contacts()
+    if guid not in contacts:
+        raise ValueError("No such contact.")
     if any(g != guid and c["nickname"] == nickname for g, c in contacts.items()):
         return False
     contacts[guid]["nickname"] = nickname

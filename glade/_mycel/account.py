@@ -4,6 +4,7 @@ import json
 from getpass import getuser
 
 from glade._mycel import contacts, identity, payload
+from glade._mycel.files import write_private
 from glade.config import KEY_PATH
 
 PROFILE = KEY_PATH / "profile.json"
@@ -32,8 +33,7 @@ def read_username() -> str:
 
 def save_username(username: str) -> str:
     username = username.strip() or getuser()
-    PROFILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    PROFILE.write_text(json.dumps({"username": username}))
+    write_private(PROFILE, json.dumps({"username": username}))
     return username
 
 

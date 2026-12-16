@@ -1,7 +1,7 @@
 import json
-import os
 import uuid
 
+from glade._mycel.files import write_private
 from glade._mycel.payload import parse_key
 from glade.config import KEY_PATH
 
@@ -15,12 +15,7 @@ def load_contacts() -> dict:
 
 
 def _save(contacts: dict) -> None:
-    CONTACT_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    tmp = CONTACT_FILE.with_suffix(".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        json.dump(contacts, f, indent=2)
-    os.replace(tmp, CONTACT_FILE)  # swap whole file. no half-written json.
+    write_private(CONTACT_FILE, json.dumps(contacts, indent=2))
 
 
 def add_contact(nickname, key) -> bool:

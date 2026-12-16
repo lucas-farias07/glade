@@ -14,9 +14,9 @@ per process.
 """
 import ipaddress
 import json
-import os
 import re
 
+from glade._mycel.files import write_private
 from glade.config import KEY_PATH
 
 SETTINGS_FILE = KEY_PATH / "settings.json"
@@ -82,12 +82,7 @@ def parse_node(text: str) -> str:
 
 def save(**changes) -> dict:
     data = {**load(), **changes}
-    SETTINGS_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    tmp = SETTINGS_FILE.with_suffix(".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        json.dump(data, f, indent=2)
-    os.replace(tmp, SETTINGS_FILE)
+    write_private(SETTINGS_FILE, json.dumps(data, indent=2))
     return data
 
 

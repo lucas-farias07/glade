@@ -73,6 +73,15 @@ Nothing found is high. Status says what was done.
 - **Status:** fixed in "Close the store's connection when opening it fails": the connection is closed
   before the error goes up.
 
+## 8. `profile.json` is written world-readable (0644), not 0600 (low)
+
+- **Where:** `glade/_mycel/account.py`, `save_username`. Found by: the improvement review (`ls -l` of the data folder: `identity` was 0600, `profile.json` 0644).
+- **What:** the username file used `write_text`, so it got the umask default and was written in place.
+  Contacts, settings and the RNS config already used a private, replace-whole writer, each with its own copy of the code.
+- **Status:** fixed in "Write every small file privately": one `write_private` in `glade/_mycel/files.py`
+  (0600 file, 0700 folder, temporary file, `fsync`, `os.replace`) now used by profile, contacts, settings and the
+  RNS config. `tests/test_files.py` checks the modes of all four.
+
 ## Not fixed (user decides, or belongs to a later milestone)
 
 - **A user can add their own key as a contact** and send themself a message that can never be delivered

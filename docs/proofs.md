@@ -6,8 +6,9 @@ the Python function and line it mirrors), and `tests/test_proofs_conformance.py`
 cases through the **real** code. A theorem that fails to prove, or a test that disagrees with
 the model, is a bug report: see [bugs-m1.md](bugs-m1.md).
 
-The goal is to find bugs, not to certify the program. Three of the five bugs in `bugs-m1.md`
-came out of a theorem that would not prove or a model that disagreed with the code.
+The goal is to find bugs, not to certify the program. Bugs 1 to 5 in `bugs-m1.md`
+came out of a theorem that would not prove, a model that disagreed with the code, or its conformance test
+(bugs 6 to 8 came from the unit tests and the code review).
 
 ## Run it
 

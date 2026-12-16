@@ -8,7 +8,6 @@ RNS can run only once per process and installs signal handlers, so `start()` mus
 run on the main thread (the TUI's event loop and the CLI both are).
 """
 import logging
-import os
 import signal
 import threading
 from pathlib import Path
@@ -16,6 +15,7 @@ from pathlib import Path
 import RNS
 
 from glade._mycel import identity as ids
+from glade._mycel.files import write_private
 from glade.river.transport import ResultCallback, Transport
 
 log = logging.getLogger(__name__)
@@ -70,7 +70,6 @@ def write_config(configdir: Path, node: str = "", listen_port: int = 0, local: b
     only. `node` ("host:port", already validated by settings) adds a TCP client to a
     shared node, `listen_port` adds a TCP server: the opt-in internet mode. `local=False`
     leaves out the local network interface."""
-    configdir.mkdir(mode=0o700, parents=True, exist_ok=True)
     body = ""
     if node:
         host, _, port = node.rpartition(":")
@@ -78,11 +77,7 @@ def write_config(configdir: Path, node: str = "", listen_port: int = 0, local: b
     if listen_port:
         body += SERVER.format(port=listen_port)
     path = configdir / "config"
-    tmp = path.with_suffix(".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(CONFIG.format(local=LOCAL if local else "", nodes=body))
-    os.replace(tmp, path)
+    write_private(path, CONFIG.format(local=LOCAL if local else "", nodes=body))
     return path
 
 

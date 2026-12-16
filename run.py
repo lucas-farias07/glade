@@ -7,6 +7,7 @@ from glade._mycel.identity import fingerprint, user_id
 from glade.core.text import printable
 from glade.forest import network, view
 from glade.forest.forager import Forager
+from glade.store import StoreError
 
 BANNER = """
     ===============================================
@@ -187,7 +188,11 @@ def run(transports=None) -> None:
     identity = log_in(username)
     if identity is None:
         return
-    forager = Forager(identity, username, (transports or network.default_transports)(identity))
+    try:
+        forager = Forager(identity, username, (transports or network.default_transports)(identity))
+    except StoreError as e:
+        print(e)
+        return
     now_chatting = {"key": None}
 
     def incoming(event: str, b) -> None:   # runs on the transport's thread

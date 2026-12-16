@@ -1,6 +1,7 @@
 """Two Forager instances talking over the in-memory network."""
 import dataclasses
 import unittest
+from unittest import mock
 
 from glade._mycel import packet
 from glade.core.basket import BasketState
@@ -455,6 +456,22 @@ class TransportMisbehaviourTest(FreshHome):
             b = f.send(peer, "hi")
         self.assertEqual(len(good.calls), 1)               # the other network still got it
         self.assertEqual(f.store.get(b.id).state, S.PENDING)   # and the message is kept to retry
+
+
+class StoreFailureTest(FreshHome):
+    def test_a_message_that_cannot_be_saved_is_a_clear_error_and_nothing_is_sent(self):
+        import sqlite3
+        ident, _ = make_user("full")
+        _, peer = make_user("full-peer")
+        net = SilentTransport()
+        f = Forager(ident, "full", [net], Store(KEY_PATH_DB("full")), tick_every=None)
+        self.addCleanup(f.store.close)
+        f.start()
+        with mock.patch.object(f.store, "add_outgoing", side_effect=sqlite3.OperationalError("database or disk is full")):
+            with self.assertRaisesRegex(ValueError, "not sent.*disk is full"):
+                f.send(peer, "hi")
+        self.assertEqual(net.calls, [])                    # never sent what was never saved
+        self.assertEqual(f.history(peer), [])
 
 
 class StopTest(FreshHome):

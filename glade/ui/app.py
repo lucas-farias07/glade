@@ -28,7 +28,7 @@ class GladeApp(App):
 
     def start_forager(self, identity, username: str) -> Forager:
         """Called by the login screen, on the main thread (RNS needs it)."""
-        forager = Forager(identity, username, self._make_transports(identity))
+        forager = Forager(identity, username, self._make_transports(identity))   # StoreError: the login screen shows it
         forager.subscribe(self._from_forager)
         forager.start()
         self.forager = forager

@@ -52,9 +52,21 @@ def _basket(row) -> Basket:
                   _dt(recv), _dt(deliv), attempt, _dt(last))
 
 
+class StoreError(Exception):
+    """The message store cannot be opened (damaged, locked, no permission). The text is for the user."""
+
+
 class Store:
     def __init__(self, path: Path = None) -> None:
         path = Path(path or DB_FILE)
+        try:
+            self._open(path)
+        except (sqlite3.Error, OSError) as e:
+            raise StoreError(f"Cannot open the message store {path}: {getattr(e, 'strerror', None) or e}. "
+                             f"If the file is damaged, move it away (the messages in it are lost) "
+                             f"and start again.") from e
+
+    def _open(self, path: Path) -> None:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
         os.chmod(path, 0o600)

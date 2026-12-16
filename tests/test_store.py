@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from glade.core.basket import Basket, BasketState
-from glade.store import Store
+from glade.store import Store, StoreError
 from glade.store.store import DB_FILE, _dt, ms
 from tests import FreshHome
 
@@ -156,10 +156,9 @@ class StoreErrorsTest(FreshHome):
     """What happens when the file or the data is not as expected."""
 
     def test_a_corrupt_file_is_refused_and_left_alone(self):
-        import sqlite3
         junk = b"this is not a sqlite database " * 20
         DB_FILE.write_bytes(junk)
-        with self.assertRaises(sqlite3.DatabaseError):
+        with self.assertRaisesRegex(StoreError, "move it away"):   # a message for the user, not a traceback
             Store()
         self.assertEqual(DB_FILE.read_bytes(), junk)            # not "repaired" or emptied
         import gc, warnings
@@ -169,9 +168,19 @@ class StoreErrorsTest(FreshHome):
         self.assertEqual([w for w in seen if issubclass(w.category, ResourceWarning)], [])
         self.assertEqual(os.stat(DB_FILE).st_mode & 0o777, 0o600)
 
+    def test_a_file_that_cannot_be_written_is_a_store_error_too(self):
+        Store().close()
+        os.chmod(DB_FILE.parent, 0o500)
+        os.chmod(DB_FILE, 0o400)
+        self.addCleanup(os.chmod, DB_FILE.parent, 0o700)
+        if os.access(DB_FILE, os.W_OK):
+            self.skipTest("running as a user that ignores file modes")
+        with self.assertRaises(StoreError):
+            Store()
+
     def test_a_folder_in_the_place_of_the_file_is_an_error(self):
         DB_FILE.mkdir()
-        with self.assertRaises(OSError):
+        with self.assertRaises(StoreError):
             Store()
 
     def test_a_locked_database_raises_and_works_again_when_released(self):

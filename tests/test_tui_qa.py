@@ -50,6 +50,15 @@ class MarkupInTypedText(FreshHome, unittest.IsolatedAsyncioTestCase):
             self.assertIn("damaged", label(app.screen))
             self.assertTrue(app.screen.query_one("#login", Button).disabled)
 
+    async def test_a_message_store_that_cannot_be_opened_is_explained_on_the_login_screen(self):
+        account.setup("bob", "", "")
+        (account.KEY_PATH / "glade.db").write_bytes(b"not a database " * 50)
+        app = GladeApp()
+        async with app.run_test(size=SIZE) as pilot:
+            await log_in(pilot)
+            self.assertIsInstance(app.screen, LoginScreen)
+            self.assertIn("message store", label(app.screen))
+
     async def test_the_login_says_when_no_passphrase_is_set(self):
         account.setup("bob", "", "")
         app = GladeApp()

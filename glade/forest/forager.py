@@ -6,6 +6,7 @@ Callbacks from a transport may arrive on any thread; everything shared lives in 
 (thread-safe) Store.
 """
 import logging
+import sqlite3
 import threading
 import time
 from datetime import datetime
@@ -142,7 +143,10 @@ class Forager:
         p = packet.seal(self._seed, to, text)
         b = Basket(p.id, self.me_hex, to.hex(), text, datetime.fromtimestamp(p.sent_ms / 1000),
                    BasketState.PENDING)
-        self.store.add_outgoing(b, p.to_bytes())
+        try:
+            self.store.add_outgoing(b, p.to_bytes())
+        except sqlite3.Error as e:   # disk full, database locked...: nothing was queued
+            raise ValueError(f"Could not save the message, it was not sent: {e}.") from None
         self._notify("updated", b)
         self._attempt(b.id, p.to_bytes(), to)
         return self.store.get(b.id)

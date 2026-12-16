@@ -32,3 +32,11 @@ class CliQaTest(FreshHome):
         r = cli("", "4")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("Traceback", r.stdout + r.stderr)
+
+    def test_a_message_store_that_cannot_be_opened_is_explained_not_a_traceback(self):
+        account.setup("bob", "", "")
+        (account.KEY_PATH / "glade.db").write_bytes(b"not a database " * 50)
+        r = cli("", "4")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Cannot open the message store", r.stdout)
+        self.assertNotIn("Traceback", r.stdout + r.stderr)

@@ -5,6 +5,7 @@ from textual.widgets import Button, Input, Label, Static
 
 from glade._mycel import account, identity
 from glade.forest.forager import Forager
+from glade.store import StoreError
 from glade.ui.constants import BANNER
 from glade.ui.nickname import plain
 from glade.ui.screens.menu import MenuScreen
@@ -38,13 +39,18 @@ class LoginScreen(Screen):
         try:
             identity = account.login(pwd)
         except account.LoginError as e:
-            self.failed(e)
+            self.failed(str(e), e.fatal)
             return
-        self.succeeded(self.app.start_forager(identity, self.username))
+        try:
+            forager = self.app.start_forager(identity, self.username)
+        except StoreError as e:
+            self.failed(str(e), True)
+            return
+        self.succeeded(forager)
 
-    def failed(self, error: account.LoginError) -> None:
-        self.query_one("#msg", Label).update(plain(str(error)))
-        self.query_one("#login", Button).disabled = error.fatal   # a damaged file: retrying cannot help
+    def failed(self, message: str, fatal: bool = False) -> None:
+        self.query_one("#msg", Label).update(plain(message))
+        self.query_one("#login", Button).disabled = fatal   # a damaged file: retrying cannot help
         self.query_one("#pwd", Input).value = ""
         self.query_one("#pwd", Input).focus()
 

@@ -52,7 +52,7 @@ Nothing found is high. Status says what was done.
   ("Unexpected library error"), and a text with a lone surrogate raises `UnicodeEncodeError` with a
   Python message. The TUI and CLI catch only `ValueError`, so the first crashes the screen. Contacts
   are validated when added (`parse_key`), so the key can only be bad if `contacts.json` is edited by hand.
-- **Status:** open, fix follows: both become a `ValueError` with a clear message.
+- **Status:** fixed in "Refuse an unusable key or text with a ValueError": both become a `ValueError` with a clear message.
 
 ## Not fixed (user decides, or belongs to a later milestone)
 

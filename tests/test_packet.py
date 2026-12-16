@@ -63,6 +63,12 @@ class PacketTest(unittest.TestCase):
         b = packet.seal(self.a_seed, self.b_pub, "hi", sent_ms=1)
         self.assertNotEqual(a.id, b.id)  # fresh nonce
 
+    def test_unusable_recipient_keys_are_a_value_error(self):
+        # regression, docs/bugs-m1.md bug 5: 32 bytes that are not a key raised nacl's RuntimeError
+        for bad in (bytes(32), b"\xff" * 32, self.b_pub[:31], b"", self.b_pub + b"x"):
+            with self.assertRaisesRegex(ValueError, "valid public key", msg=bad.hex()):
+                packet.seal(self.a_seed, bad, "hi")
+
     def test_garbage_is_rejected(self):
         with self.assertRaises(ValueError):
             packet.parse(b"short")

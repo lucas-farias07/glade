@@ -365,6 +365,15 @@ class SizeLimitTest(World):
         with self.assertRaises(MessageTooLong):
             f.send(self.bob.me, "a" * 55)
 
+    def test_unsendable_input_is_a_value_error_not_a_crash(self):
+        # regression, docs/bugs-m1.md bug 5: the UI catches ValueError only
+        with self.assertRaisesRegex(ValueError, "cannot be sent"):
+            self.alice.send(self.bob.me, "broken \ud800 paste")
+        for key in (bytes(32), b"\xff" * 32, b"short"):
+            with self.assertRaisesRegex(ValueError, "valid public key|32 bytes"):
+                self.alice.send(key, "hi")
+        self.assertEqual(self.alice.history(self.bob.me), [])      # nothing stored
+
     def test_limit_applies_with_no_network_too(self):
         ident, _ = make_user("solo")
         f = Forager(ident, "solo", [], Store(self.path("solo")), tick_every=None)

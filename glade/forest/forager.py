@@ -128,7 +128,10 @@ class Forager:
         Raises ValueError (empty) or MessageTooLong. Returns the basket."""
         if not text.strip():
             raise ValueError("Message is empty.")
-        size = len(text.encode())
+        try:
+            size = len(text.encode())
+        except UnicodeEncodeError:   # a lone surrogate (broken paste): not text we can send
+            raise ValueError("Message has characters that cannot be sent.") from None
         if size > self.max_text_bytes:
             raise MessageTooLong(f"Message too long: {size} of {self.max_text_bytes} bytes.")
         p = packet.seal(self._seed, to, text)

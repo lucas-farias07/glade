@@ -68,3 +68,18 @@ def _silent():
 
 
 SilentTransport = _silent()
+
+
+def instant_buttons():
+    """Textual buttons ignore a second press for 0.2 s after a press (their "active" effect).
+    Tests have nothing to see there, so they switch the effect off and do not wait for it.
+    Use: `self.enterContext(instant_buttons())`."""
+    from unittest import mock
+
+    from textual.widgets import Button
+    real = Button.__init__
+
+    def init(self, *args, **kwargs):
+        real(self, *args, **kwargs)
+        self.active_effect_duration = 0
+    return mock.patch.object(Button, "__init__", init)

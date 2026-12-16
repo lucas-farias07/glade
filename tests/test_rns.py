@@ -71,19 +71,37 @@ class ConfigTest(FreshHome):
         self.assertIn("enable_transport = No", text)
         self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
 
-    def test_opted_in_nodes_are_added(self):
-        path = rns.write_config(Path(os.environ["GLADE_HOME"]) / "ret", ["a.example:4965", "b.example:1"])
-        text = path.read_text()
-        self.assertIn("target_host = a.example", text)
-        self.assertIn("target_port = 4965", text)
-        self.assertIn("target_host = b.example", text)
+    def conf(self, **kw):
+        path = rns.write_config(Path(os.environ["GLADE_HOME"]) / "ret", **kw)
+        from RNS.vendor.configobj import ConfigObj
+        return path.read_text(), ConfigObj(str(path))["interfaces"]
+
+    def test_internet_node_is_a_tcp_client(self):
+        text, ifaces = self.conf(node="a.example:4965")
+        self.assertEqual(set(ifaces), {"Local network", "Internet node"})
+        self.assertEqual(dict(ifaces["Internet node"]),
+                         {"type": "TCPClientInterface", "target_host": "a.example", "target_port": "4965"})
+
+    def test_ipv6_node_loses_its_brackets(self):
+        _, ifaces = self.conf(node="[::1]:4965")
+        self.assertEqual(ifaces["Internet node"]["target_host"], "::1")
+
+    def test_hosting_is_a_tcp_server_and_both_can_be_on(self):
+        _, ifaces = self.conf(listen_port=5000)
+        self.assertEqual(dict(ifaces["Hosted node"]),
+                         {"type": "TCPServerInterface", "listen_ip": "0.0.0.0", "listen_port": "5000"})
+        _, ifaces = self.conf(node="a.example:1", listen_port=5000)
+        self.assertEqual(set(ifaces), {"Local network", "Internet node", "Hosted node"})
+
+    def test_turning_it_off_again_removes_the_interfaces(self):
+        self.conf(node="a.example:1", listen_port=5000)
+        text, ifaces = self.conf()
+        self.assertEqual(set(ifaces), {"Local network"})
+        self.assertNotIn("TCP", text)
 
     def test_config_parses_with_rns_own_parser(self):
-        from RNS.vendor.configobj import ConfigObj
-        path = rns.write_config(Path(os.environ["GLADE_HOME"]) / "ret", ["a.example:4965"])
-        c = ConfigObj(str(path))
-        self.assertEqual(set(c["interfaces"]), {"Local network", "Node 1"})
-        self.assertEqual(c["interfaces"]["Node 1"]["target_port"], "4965")
+        _, ifaces = self.conf(node="a.example:4965")
+        self.assertEqual(ifaces["Internet node"]["target_port"], "4965")
 
 
 class SendTest(FreshHome):

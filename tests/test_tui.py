@@ -116,15 +116,18 @@ class TuiTest(FreshHome, unittest.IsolatedAsyncioTestCase):
             self.assertTrue(menu.query_one("#qr-wrap").display)
             self.assertEqual(str(menu.query_one("#toggle-qr", Button).label), "Hide QR code")
 
+    async def open_network(self, pilot):
+        await log_in(pilot)
+        await pilot.click("#network")
+        await pilot.pause(0.3)
+        self.assertIsInstance(pilot.app.screen, NetworkScreen)
+        return pilot.app.screen
+
     async def test_network_screen_switches_rns_off_and_on(self):
         account.setup("bob", "", "")
         app = GladeApp()
         async with app.run_test(size=SIZE) as pilot:
-            await log_in(pilot)
-            await pilot.click("#network")
-            await pilot.pause(0.3)
-            screen = app.screen
-            self.assertIsInstance(screen, NetworkScreen)
+            screen = await self.open_network(pilot)
             self.assertIn("RNS on", str(screen.query_one("#status", Static).render()))
             self.assertEqual(str(screen.query_one("#rns", Button).label), "Turn RNS off")
             await pilot.click("#rns")
@@ -139,6 +142,50 @@ class TuiTest(FreshHome, unittest.IsolatedAsyncioTestCase):
             await pilot.click("#back")
             await pilot.pause(0.3)
             self.assertIsInstance(app.screen, MenuScreen)
+
+    async def test_network_screen_internet_mode_is_off_then_opt_in_with_a_warning(self):
+        account.setup("bob", "", "")
+        app = GladeApp()
+        async with app.run_test(size=(100, 120)) as pilot:
+            screen = await self.open_network(pilot)
+            status = lambda: str(screen.query_one("#status", Static).render())
+            self.assertNotIn("relay node", status())
+            self.assertEqual(screen.query_one("#node", Input).value, "")
+
+            screen.query_one("#node", Input).value = "ho st:1"
+            await pilot.click("#save-node")
+            await pilot.pause(0.3)
+            self.assertIn("Host may only", label(screen))
+            self.assertEqual(settings.load()["node"], "")
+
+            screen.query_one("#node", Input).value = "node.example.org:4965"
+            await pilot.click("#save-node")
+            await pilot.pause(0.3)
+            self.assertEqual(settings.load()["node"], "node.example.org:4965")
+            self.assertIn("node.example.org:4965", status())
+            self.assertIn("can see which keys talk to which", status())
+            self.assertIn("next time", label(screen, "#note"))
+
+            screen.query_one("#port", Input).value = "70000"
+            await pilot.click("#listen")
+            await pilot.pause(0.3)
+            self.assertIn("between 1 and 65535", label(screen))
+            self.assertFalse(settings.load()["listen"])
+            screen.query_one("#port", Input).value = "5000"
+            await pilot.click("#listen")
+            await pilot.pause(0.3)
+            self.assertEqual((settings.load()["listen"], settings.load()["listen_port"]), (True, 5000))
+            self.assertIn("port 5000", status())
+            self.assertEqual(str(screen.query_one("#listen", Button).label), "Stop hosting a node")
+            await pilot.click("#listen")
+            await pilot.pause(0.3)
+            self.assertFalse(settings.load()["listen"])
+
+            screen.query_one("#node", Input).value = ""
+            await pilot.click("#save-node")
+            await pilot.pause(0.3)
+            self.assertEqual(settings.load()["node"], "")
+            self.assertNotIn("relay node", status())
 
     async def test_wrong_passphrase_shows_a_message(self):
         account.setup("bob", "secret1", "secret1")

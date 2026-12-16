@@ -52,15 +52,38 @@ class CliTest(FreshHome):
     def test_network_menu_turns_rns_off_and_on(self):
         from glade._mycel import settings
         r = cli("bob", "", "",
-                "5", "y",       # on -> off
-                "5", "",        # asked, answered no
-                "5", "y",       # off -> on
+                "5", "1", "1", "4",     # on -> off -> on
                 "4")
         self.assertClean(r)
         self.assertIn("RNS on, this local network only", r.stdout)
         self.assertIn("RNS off", r.stdout)
         self.assertEqual(r.stdout.count("Takes effect the next time"), 2)
         self.assertTrue(settings.rns_enabled())
+
+    def test_network_menu_internet_mode(self):
+        from glade._mycel import settings
+        r = cli("bob", "", "",
+                "5",
+                "2", "node.example.org:4965",   # connect to a node
+                "2", "ho st:1",                 # refused, nothing changes
+                "3", "5000",                    # host on port 5000
+                "3", "",                        # ... and stop
+                "9",                            # unknown choice
+                "4", "4")
+        self.assertClean(r)
+        for want in ("Node: node.example.org:4965", "Host may only have", "Hosting is now on",
+                     "Hosting is now off", "Choose 1-4.", "relay node", "not the message text",
+                     "node.example.org:4965"):
+            self.assertIn(want, r.stdout)
+        cfg = settings.load()
+        self.assertEqual((cfg["node"], cfg["listen"], cfg["listen_port"]),
+                         ("node.example.org:4965", False, 5000))
+
+    def test_internet_mode_is_off_by_default_and_the_menu_says_so(self):
+        r = cli("bob", "", "", "5", "4", "4")
+        self.assertClean(r)
+        self.assertIn("No servers.", r.stdout)
+        self.assertNotIn("relay node.", r.stdout.split("1. Turn RNS")[0])
 
     def test_qr_in_cli_is_the_users_payload(self):
         r = cli("bob", "", "", "4")

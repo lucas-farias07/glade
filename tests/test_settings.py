@@ -9,7 +9,7 @@ from tests import FreshHome
 
 class SettingsTest(FreshHome):
     def test_default_is_rns_on_and_nothing_is_written(self):
-        self.assertEqual(settings.load(), {"rns": True})
+        self.assertEqual(settings.load(), {"rns": True, "node": "", "listen": False, "listen_port": 4965})
         self.assertTrue(settings.rns_enabled())
         self.assertFalse(settings.SETTINGS_FILE.exists())
 
@@ -23,11 +23,51 @@ class SettingsTest(FreshHome):
     def test_broken_or_wrong_typed_files_fall_back_to_defaults(self):
         for text in ("{not json", "[]", "null", json.dumps({"rns": "no"}), json.dumps({"rns": 0})):
             settings.SETTINGS_FILE.write_text(text)
-            self.assertEqual(settings.load(), {"rns": True}, text)
+            self.assertEqual(settings.load(), settings.DEFAULTS, text)
 
     def test_unknown_keys_are_ignored(self):
         settings.SETTINGS_FILE.write_text(json.dumps({"rns": False, "junk": 1}))
-        self.assertEqual(settings.load(), {"rns": False})
+        self.assertEqual(settings.load(), {**settings.DEFAULTS, "rns": False})
+
+
+class InternetSettingsTest(FreshHome):
+    def test_off_by_default(self):
+        cfg = settings.load()
+        self.assertEqual((cfg["node"], cfg["listen"]), ("", False))
+
+    def test_node_is_validated_and_saved_clean(self):
+        self.assertEqual(settings.set_node("  node.example.org:4965 "), "node.example.org:4965")
+        self.assertEqual(settings.load()["node"], "node.example.org:4965")
+        self.assertEqual(settings.set_node("[::1]:4965"), "[::1]:4965")
+        self.assertEqual(settings.set_node("10.0.0.5:1"), "10.0.0.5:1")
+        self.assertEqual(settings.set_node("  "), "")             # clears it
+        self.assertEqual(settings.load()["node"], "")
+
+    def test_bad_nodes_are_refused_and_nothing_is_saved(self):
+        settings.set_node("good.example:1")
+        for bad in ("nohost", ":4965", "host:", "host:0", "host:70000", "host:abc", "ho st:1",
+                    "host\n[[x]]:1", "a.example:1\n  type = X", "[zzz]:1", "-bad:1", "a;b:1", "ho/st:1"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                settings.set_node(bad)
+        self.assertEqual(settings.load()["node"], "good.example:1")
+
+    def test_hand_edited_bad_values_are_ignored_not_fed_to_rns(self):
+        settings.SETTINGS_FILE.write_text(json.dumps(
+            {"node": "x\ntype = Evil", "listen": True, "listen_port": 99999}))
+        cfg = settings.load()
+        self.assertEqual((cfg["node"], cfg["listen"], cfg["listen_port"]), ("", True, 4965))
+        settings.SETTINGS_FILE.write_text(json.dumps({"listen_port": True, "listen": 1}))
+        self.assertEqual(settings.load()["listen_port"], 4965)
+        self.assertFalse(settings.load()["listen"])
+
+    def test_listen_and_port(self):
+        settings.set_listen(True, "5000")
+        self.assertEqual((settings.load()["listen"], settings.load()["listen_port"]), (True, 5000))
+        settings.set_listen(False)                                 # port is kept
+        self.assertEqual((settings.load()["listen"], settings.load()["listen_port"]), (False, 5000))
+        with self.assertRaises(ValueError):
+            settings.set_listen(True, "99999")
+        self.assertFalse(settings.load()["listen"])
 
 
 class TransportsTest(FreshHome):
@@ -48,7 +88,29 @@ class TransportsTest(FreshHome):
         (t,) = network.default_transports(ident)
         self.assertEqual(type(t).__name__, "RnsTransport")
         self.assertEqual(str(t._configdir), str(network.RNS_DIR))
-        self.assertEqual(t._nodes, [])          # no public nodes unless the user opts in
+        self.assertEqual((t._node, t._listen_port), ("", 0))   # internet mode is opt-in
+
+    def test_internet_mode_reaches_the_transport_and_the_status_warns(self):
+        settings.set_node("node.example.org:4965")
+        settings.set_listen(True, "5000")
+        (t,) = network.default_transports(identity.create_identity(None))
+        self.assertEqual((t._node, t._listen_port), ("node.example.org:4965", 5000))
+        text = network.status()
+        self.assertIn("node.example.org:4965", text)
+        self.assertIn("port 5000", text)
+        self.assertIn("relay node", text)
+        self.assertIn("not the message text", text)
+
+    def test_listening_is_ignored_while_it_is_switched_off(self):
+        settings.set_listen(False, "5000")
+        (t,) = network.default_transports(identity.create_identity(None))
+        self.assertEqual(t._listen_port, 0)
+
+    def test_rns_off_wins_over_internet_settings(self):
+        settings.set_node("node.example.org:4965")
+        settings.save(rns=False)
+        self.assertEqual(network.default_transports(object()), [])
+        self.assertNotIn("node.example", network.status())
 
     def test_status_lines_say_what_is_on(self):
         self.assertIn("this local network only", network.status())

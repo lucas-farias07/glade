@@ -11,11 +11,27 @@ def default_transports(identity) -> list[Transport]:
     if not settings.rns_enabled():
         return []
     from glade.river.rns import RnsTransport
-    return [RnsTransport(identity, RNS_DIR)]
+    cfg = settings.load()
+    return [RnsTransport(identity, RNS_DIR, node=cfg["node"],
+                         listen_port=cfg["listen_port"] if cfg["listen"] else 0)]
+
+
+RELAY_WARNING = ("Internet mode uses a relay node. The node can see which keys talk to which "
+                 "and when, but not the message text (it is signed and encrypted end to end).")
 
 
 def status() -> str:
-    """One line for the UI about what the network is set to do."""
-    if not settings.rns_enabled():
+    """What the network is set to do, for the UI (several lines)."""
+    cfg = settings.load()
+    if not cfg["rns"]:
         return "Network: RNS off. Messages stay pending until you turn it on."
-    return "Network: RNS on, this local network only. No servers."
+    lines = ["Network: RNS on, this local network only. No servers."]
+    if cfg["node"] or cfg["listen"]:
+        lines = ["Network: RNS on, this local network and the internet mode."]
+        if cfg["node"]:
+            lines.append(f"Internet: connecting to the node {cfg['node']}.")
+        if cfg["listen"]:
+            lines.append(f"Internet: hosting a node, friends can connect to this computer on "
+                         f"TCP port {cfg['listen_port']}.")
+        lines.append(RELAY_WARNING)
+    return "\n".join(lines)

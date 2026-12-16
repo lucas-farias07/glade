@@ -40,20 +40,32 @@ CONFIG = """\
     group_id = glade
 {nodes}"""
 
-NODE = """\
-  [[Node {n}]]
+CLIENT = """\
+  [[Internet node]]
     type = TCPClientInterface
     target_host = {host}
     target_port = {port}
 """
 
+SERVER = """\
+  [[Hosted node]]
+    type = TCPServerInterface
+    listen_ip = 0.0.0.0
+    listen_port = {port}
+"""
 
-def write_config(configdir: Path, nodes: list[str] = ()) -> Path:
-    """Generate RNS's config so users never edit one. `nodes` are "host:port" strings
-    the user opted into (public transport nodes); the default is none."""
+
+def write_config(configdir: Path, node: str = "", listen_port: int = 0) -> Path:
+    """Generate RNS's config so users never edit one. The default has the local network
+    only. `node` ("host:port", already validated by settings) adds a TCP client to a
+    shared node, `listen_port` adds a TCP server: the opt-in internet mode."""
     configdir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    body = "".join(NODE.format(n=i, host=h, port=p)
-                   for i, (h, _, p) in enumerate((n.rpartition(":") for n in nodes), 1))
+    body = ""
+    if node:
+        host, _, port = node.rpartition(":")
+        body += CLIENT.format(host=host.strip("[]"), port=port)
+    if listen_port:
+        body += SERVER.format(port=listen_port)
     path = configdir / "config"
     tmp = path.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -82,11 +94,12 @@ class _Birdsong:
 class RnsTransport(Transport):
     max_packet = MAX_PACKET
 
-    def __init__(self, identity, configdir: Path, nodes: list[str] = (),
+    def __init__(self, identity, configdir: Path, node: str = "", listen_port: int = 0,
                  announce_interval: float = ANNOUNCE_INTERVAL) -> None:
         self._identity = identity
         self._configdir = Path(configdir)
-        self._nodes = list(nodes)
+        self._node = node
+        self._listen_port = listen_port
         self._interval = announce_interval
         self._me = ids.user_id(identity)
         self._running = False
@@ -95,7 +108,7 @@ class RnsTransport(Transport):
         self._inbox = None
 
     def start(self) -> None:
-        write_config(self._configdir, self._nodes)
+        write_config(self._configdir, self._node, self._listen_port)
         sigint = signal.getsignal(signal.SIGINT)
         RNS.Reticulum(configdir=str(self._configdir), loglevel=RNS.LOG_WARNING,
                       logdest=RNS.LOG_FILE)   # a log on stdout would wreck the TUI

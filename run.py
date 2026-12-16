@@ -78,13 +78,41 @@ def add_friend() -> None:
         print(e)
 
 
+NETWORK_MENU = """\
+1. Turn RNS {rns}
+2. Internet mode: node to connect to (a relay node, see docs/08-internet-mode.md)
+3. Internet mode: host a node on this computer
+4. Back"""
+
+
 def network_settings() -> None:
-    print(network.status())
-    on = settings.rns_enabled()
-    answer = input(f"Turn RNS {'off' if on else 'on'}? (y = yes, empty = no)-> ").strip().lower()
-    if answer in ("y", "yes"):
-        settings.save(rns=not on)
+    while True:
+        print()
         print(network.status())
+        print(NETWORK_MENU.format(rns="off" if settings.rns_enabled() else "on"))
+        try:
+            match input("-> ").strip():
+                case "1":
+                    settings.save(rns=not settings.rns_enabled())
+                case "2":
+                    text = input("host:port of the node (empty = none)-> ")
+                    print(f"Node: {settings.set_node(text) or 'none'}")
+                case "3":
+                    on = settings.load()["listen"]
+                    if on:
+                        settings.set_listen(False)
+                    else:
+                        port = input(f"Port to listen on [{settings.load()['listen_port']}]-> ")
+                        settings.set_listen(True, port)
+                    print("Hosting is now " + ("off" if on else "on"))
+                case "4":
+                    return
+                case _:
+                    print("Choose 1-4.")
+                    continue
+        except ValueError as e:
+            print(e)
+            continue
         print("Takes effect the next time you start Glade.")
 
 

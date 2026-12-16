@@ -23,6 +23,9 @@ class FreshHome(unittest.TestCase):
     def setUp(self):
         shutil.rmtree(KEY_PATH, ignore_errors=True)
         KEY_PATH.mkdir()
+        # RNS can start once per process and touches the network: tests start with it off
+        # and use fake transports. tests/test_rns_live.py is the one that runs real RNS.
+        (KEY_PATH / "settings.json").write_text('{"rns": false}')
 
 
 def pubkey() -> bytes:

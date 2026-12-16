@@ -12,6 +12,7 @@ from glade.ui.constants import BANNER
 from glade.ui.screens.add_contact import AddContactScreen
 from glade.ui.screens.manage_contacts import ManageContactsScreen
 from glade.ui.screens.network import NetworkScreen
+from glade.ui.screens.pick_contact import PickContactScreen
 
 
 class MenuScreen(Screen):
@@ -46,6 +47,8 @@ class MenuScreen(Screen):
         match event.button.id:
             case "add":
                 self.app.push_screen(AddContactScreen())
+            case "text":
+                self.app.push_screen(PickContactScreen(self.forager))
             case "manage":
                 self.app.push_screen(ManageContactsScreen())
             case "network":
@@ -56,5 +59,5 @@ class MenuScreen(Screen):
                 event.button.label = "Hide QR code" if wrap.display else "Show QR code"
             case "exit":
                 self.app.exit()
-            case _:
+            case "switch":
                 self.app.notify("Not implemented yet.", severity="warning")

@@ -57,9 +57,9 @@ Goal: two people on one LAN can exchange baskets with times sent and received.
 - [x] 5. **Discovery**: contact key to RNS destination, announce on start and every 5 minutes. Written in `04-networks-and-relaying.md`.
 - [x] 6. **RNS on/off switch** with a defined meaning, and an app-generated RNS config.
 - [x] 6b. **Internet mode (opt-in)**: a `TCPClientInterface` to a user-entered `host:port` and/or a `TCPServerInterface`, off by default, with a clear relay-node warning. Settings, TUI screen, CLI menu, `08-internet-mode.md`. Tested on localhost only (two processes, and through a separate `rnsd`).
-- [ ] 7. **Message size**: hard limit, enforced in the Forager and shown in the UI. No fragmentation.
-- [ ] 8. **UI**: chat screen per contact in the TUI, "Text friend" in the CLI, both on the same Forager. Times sent and received, pending marker, key fingerprint.
-- [ ] 9. **Tests**: store, dedup, retry, size limit, two Foragers over the fake transport, TUI chat screen.
+- [x] 7. **Message size**: hard limit, enforced in the Forager and shown in the UI. No fragmentation.
+- [x] 8. **UI**: chat screen per contact in the TUI, "Text friend" in the CLI, both on the same Forager. Times sent and received, pending marker, key fingerprint.
+- [x] 9. **Tests**: store, dedup, retry, size limit, two Foragers over the fake transport, TUI chat screen.
 - [ ] 10. **Real run**: two instances with different `GLADE_HOME` folders, a message each way, delay measured.
 
 Done when: two laptops on one Wi-Fi network chat, a message to an offline friend stays pending and arrives when they come back, and a duplicate packet shows once. Measure the 10-second target here.

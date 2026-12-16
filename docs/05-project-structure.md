@@ -13,41 +13,46 @@ How the code is split. The first version is a **Python TUI** (Textual) on a lapt
 ## Current layout
 
 ```
-run.py                 CLI entry point (menu loop)
+run.py                 CLI entry point (menu loop, chat loop)
 glade/
   app.py               TUI entry point
   config.py            KEY_PATH = ~/.local/share/glade  ($GLADE_HOME overrides, used by tests)
-  _mycel/              identity.py (keys), contacts.py, account.py (setup/login/add friend,
-                       shared by run.py and the TUI), payload.py (glade: URI), qr.py, packet.py
-  core/                pure data: basket.py (Basket, BasketState). No network imports.
-  river/               transport. rns.py holds River (still LXMF until M1)
-  forest/              forager.py (Forager: holds the identity for now)
-  store/               empty
-  ui/                  Textual app, screens/ (setup, login, menu, add_contact, manage_contacts), theme.tcss
-tests/                 unittest: packet, payload, qr, identity, account, cli (end to end), tui (headless pilot)
+  _mycel/              identity.py (keys, RNS identity, fingerprint), contacts.py, account.py (setup/login/
+                       add friend, shared by run.py and the TUI), settings.py (settings.json),
+                       payload.py (glade: URI), qr.py, packet.py
+  core/                pure data: basket.py (Basket, BasketState), text.py (printable). No network imports.
+  river/               transports. transport.py (the interface), rns.py (Wi-Fi/RNS, internet mode config),
+                       fake.py (in-memory network for tests)
+  forest/              forager.py (the glue: send, retry, receive, dedup), network.py (which transports to
+                       run, from the settings), view.py (how a basket is described, TUI and CLI)
+  store/               store.py (SQLite: baskets, outbox, seen)
+  ui/                  Textual app, screens/ (setup, login, menu, add_contact, manage_contacts,
+                       pick_contact, chat, network), theme.tcss
+tests/                 unittest, see below
 docs/
 ```
 
 `core/` has no network imports, so the Kotlin port has a clear spec to follow. Behaviour lives next to what it talks to: `river/` for networks, `_mycel/` for keys, contacts and the packet.
 
-Run the tests with `.venv/bin/python -m unittest discover -s tests -t .`. They use a temporary data folder (`GLADE_HOME`) and never touch your real keys.
+Data folder (`~/.local/share/glade`, or `$GLADE_HOME`): `identity`, `profile.json`, `contacts.json`, `settings.json`, `glade.db` (baskets), `reticulum/` (generated RNS config, its storage and log). Files written by Glade are `0600`, folders `0700`.
 
-## Target (not built yet)
+Run the tests with `.venv/bin/python -m unittest discover -s tests -t .`. They use a temporary data folder (`GLADE_HOME`) with RNS switched off, and never touch your real keys.
 
-```
-glade/
-  river/     rns.py now, ble.py and lora.py later, dedup + relay behind one transport interface
-  forest/    Forager and the logic between the Forager and the Rivers
-  store/     pending baskets, seen IDs, message history
-```
+- `test_forager`, `test_store`, `test_view`: Forager (two instances over the fake network), store, display text.
+- `test_tui`, `test_tui_chat`, `test_cli`, `test_cli_chat`: both front-ends (Textual pilot; piped subprocess; scripted in process).
+- `test_rns`: addressing, size limit, generated config, send results. `test_rns_live` starts **real RNS in separate processes** (`tests/live_node.py`) on localhost, about 20 seconds; skip it with `GLADE_SKIP_LIVE=1`.
+
+## Still to come
+
+`river/ble.py` and `river/lora.py` (M4, M5) behind the same transport interface, and relaying with a seen-ID window (M2).
 
 ## Open
 
-- ~~Move `River` into `river/`.~~ Done. Still to decide for the module layout inside it: one file per transport behind a shared interface (`send`, `on_basket`, `on_state`), or a subpackage per network.
-- **Transport interface.** The first version only has RNS, but BLE and LoRa should plug in without changing the Forager. Define the interface before adding a second transport.
+- ~~Move `River` into `river/`.~~ Done, one file per transport behind `transport.Transport`.
+- ~~Transport interface.~~ Done (M1): `start`, `stop`, `send(packet_bytes, destination, on_result)`, `on_packet`, `on_peer`, `max_packet`. BLE and LoRa implement it. If a network cannot report acks, `on_result` may never be called; the Forager then retries after the backoff.
 - ~~Model vs. behaviour naming.~~ Done: `basket.py` (data, in `core/`), `river/rns.py`, `forest/forager.py`. No `*_model.py` files are left.
 - ~~Repo hygiene.~~ `.gitignore` added and the `.pyc` files removed from the index.
-- **Storage format** for `store/` (SQLite is the obvious fit), including pending baskets and the seen-ID window.
+- ~~Storage format.~~ SQLite, done. Still open: pruning the seen table (M2) and purging old messages.
 - **Sharing the spec with Kotlin.** Where the packet format and test vectors live so both apps stay compatible. A `docs/` spec plus shared test vectors is the lightest option.
-- **Tests.** The packet, payload, QR, identity, shared account logic, the CLI (piped end to end) and the TUI (headless) are covered. Dedup and the store still need tests.
+- ~~Tests.~~ Covered, see above. Not covered: a real phone camera on the QR, and anything across real networks.
 - **Python version.** `.pyc` names show CPython 3.14. Pin it in the README or `pyproject.toml`.

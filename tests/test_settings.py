@@ -7,7 +7,15 @@ from glade.forest import network
 from tests import FreshHome
 
 
-class SettingsTest(FreshHome):
+class DefaultSettings(FreshHome):
+    """FreshHome turns RNS off for the other tests; these check the real defaults."""
+
+    def setUp(self):
+        super().setUp()
+        settings.SETTINGS_FILE.unlink()
+
+
+class SettingsTest(DefaultSettings):
     def test_default_is_rns_on_and_nothing_is_written(self):
         self.assertEqual(settings.load(), settings.DEFAULTS)
         self.assertTrue(settings.rns_enabled())
@@ -30,7 +38,7 @@ class SettingsTest(FreshHome):
         self.assertEqual(settings.load(), {**settings.DEFAULTS, "rns": False})
 
 
-class InternetSettingsTest(FreshHome):
+class InternetSettingsTest(DefaultSettings):
     def test_off_by_default(self):
         cfg = settings.load()
         self.assertEqual((cfg["node"], cfg["listen"]), ("", False))
@@ -70,7 +78,7 @@ class InternetSettingsTest(FreshHome):
         self.assertFalse(settings.load()["listen"])
 
 
-class TransportsTest(FreshHome):
+class TransportsTest(DefaultSettings):
     def test_rns_off_builds_no_transport_and_never_loads_rns(self):
         import subprocess, sys
         settings.save(rns=False)

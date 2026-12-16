@@ -1,3 +1,4 @@
+import hashlib
 import os
 import RNS
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -42,6 +43,13 @@ def public_identity(key: bytes):
 def user_id(identity) -> bytes:
     """The user ID: the 32-byte Ed25519 public key (not RNS's 64-byte public key)."""
     return identity.sig_pub_bytes
+
+
+def fingerprint(key: bytes) -> str:
+    """Short, readable check value for a 32-byte key: 32 hex characters of its SHA-256 in
+    groups of four. Two people can read it to each other to confirm they have the same key."""
+    h = hashlib.sha256(key).hexdigest()[:32]
+    return " ".join(h[i:i + 4] for i in range(0, 32, 4))
 
 
 def create_identity(pwd, path=IDENTITY_FILE):

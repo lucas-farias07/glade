@@ -38,7 +38,7 @@ class LoginScreen(Screen):
         except account.LoginError:
             self.failed()
             return
-        self.succeeded(Forager(identity, self.username))
+        self.succeeded(self.app.start_forager(identity, self.username))
 
     def failed(self) -> None:
         self.query_one("#msg", Label).update("Password incorrect or error in decrypting.")

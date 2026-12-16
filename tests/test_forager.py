@@ -113,8 +113,37 @@ class OfflineTest(World):
         f = Forager(ident, "solo", [], Store(self.path("solo")), clock=self.clock, tick_every=None)
         self.addCleanup(f.store.close)
         b = f.send(self.bob.me, "queued while the network is off")
-        self.assertEqual(b.state, S.TO_RETRY)
+        self.assertEqual((b.state, b.attempt), (S.PENDING, 0))   # nothing was tried
+        for _ in range(20):
+            self.clock.now += fg.BACKOFF_CAP
+            f.tick()
+        self.assertEqual(f.store.get(b.id).attempt, 0)           # and nothing is used up
         self.assertEqual(len(f.store.unsent()), 1)
+
+    def test_a_transport_that_fails_to_start_is_reported_and_dropped(self):
+        class Broken(type(self.alice.transports[0])):
+            def start(self):
+                raise OSError("port in use")
+        ident, key = make_user("dave")
+        f = Forager(ident, "dave", [Broken(self.net, key)], Store(self.path("dave")), tick_every=None)
+        self.addCleanup(f.store.close)
+        with self.assertLogs("glade.forest.forager", "ERROR"):
+            f.start()
+        self.assertEqual(f.transports, [])
+        self.assertIn("port in use", f.problems[0])
+        self.assertEqual(f.send(self.bob.me, "x").state, S.PENDING)
+
+    def test_a_new_run_gets_a_fresh_retry_budget(self):
+        self.bob.transports[0].go_offline()
+        b = self.alice.send(self.bob.me, "x")
+        for _ in range(30):
+            self.clock.now += fg.BACKOFF_CAP
+            self.alice.tick()
+        self.assertTrue(fg.gave_up(self.alice.store.get(b.id)))
+        self.alice.stop()
+        self.bob.transports[0].go_online()
+        self.alice.start()
+        self.assertEqual(self.alice.store.get(b.id).state, S.SENT)
 
 
 class RetryTest(World):

@@ -43,11 +43,24 @@ class CliTest(FreshHome):
         self.assertNotIn(ident.get_public_key().hex(), out)
         self.assertIn("█", out)                                      # the QR
         for want in ("Added alice", "Added carol", "Nickname already exists.", "Key must be hex.",
-                     "Key must be 32 bytes", "Not implemented yet.", "Choose 1-4.", "Username is now robert"):
+                     "Key must be 32 bytes", "Not implemented yet.", "Choose 1-5.", "Username is now robert"):
             self.assertIn(want, out)
         got = {c["nickname"]: c["key"] for c in contacts.load_contacts().values()}
         self.assertEqual(got, {"alice": a.hex(), "carol": b.hex()})
         self.assertEqual(account.read_username(), "robert")
+
+    def test_network_menu_turns_rns_off_and_on(self):
+        from glade._mycel import settings
+        r = cli("bob", "", "",
+                "5", "y",       # on -> off
+                "5", "",        # asked, answered no
+                "5", "y",       # off -> on
+                "4")
+        self.assertClean(r)
+        self.assertIn("RNS on, this local network only", r.stdout)
+        self.assertIn("RNS off", r.stdout)
+        self.assertEqual(r.stdout.count("Takes effect the next time"), 2)
+        self.assertTrue(settings.rns_enabled())
 
     def test_qr_in_cli_is_the_users_payload(self):
         r = cli("bob", "", "", "4")

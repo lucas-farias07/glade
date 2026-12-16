@@ -113,11 +113,11 @@ class Store:
                                    (BasketState.TO_RETRY.value, id, BasketState.PENDING.value))
             return cur.rowcount == 1
 
-    def reset_attempts(self, to_addr: str) -> None:
-        """Give every unsent basket for this contact a fresh retry budget."""
+    def reset_attempts(self, to_addr: str | None = None) -> None:
+        """Give every unsent basket (of this contact only, if given) a fresh retry budget."""
         with self._lock, self._db:
-            self._db.execute("UPDATE baskets SET attempt = 0 WHERE to_addr = ? AND id IN "
-                             "(SELECT id FROM outbox)", (to_addr,))
+            self._db.execute("UPDATE baskets SET attempt = 0 WHERE id IN (SELECT id FROM outbox) "
+                             "AND (? IS NULL OR to_addr = ?)", (to_addr, to_addr))
 
     # --- reading
 

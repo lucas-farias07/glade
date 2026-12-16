@@ -59,6 +59,7 @@ class Forager:
         self._listeners: list[Listener] = []
         self._stop = threading.Event()
         self._started = False
+        self.problems: list[str] = []   # transports that failed to start, for the UI
 
     # --- lifecycle
 
@@ -68,10 +69,16 @@ class Forager:
             return
         self._started = True
         self._stop.clear()
-        for t in self.transports:
+        self.store.reset_attempts()   # a new run starts with a fresh retry budget
+        for t in list(self.transports):
             t.on_packet(self.receive)
             t.on_peer(self._peer_back)
-            t.start()
+            try:
+                t.start()
+            except Exception as e:   # e.g. RNS cannot bind: the app still works, offline
+                log.exception("transport %s failed to start", type(t).__name__)
+                self.problems.append(f"{type(t).__name__} could not start: {e}")
+                self.transports.remove(t)
         if self._tick_every:
             threading.Thread(target=self._ticker, daemon=True, name="glade-retry").start()
         self.tick()
@@ -133,9 +140,9 @@ class Forager:
         return self.store.get(b.id)
 
     def _attempt(self, id: bytes, raw: bytes, to: bytes) -> None:
+        if not self.transports:   # no network is on: stays pending, nothing is "tried"
+            return
         self.store.start_attempt(id, datetime.fromtimestamp(self._clock()))
-        if not self.transports:
-            self._result(id, False)
         for t in self.transports:
             t.send(raw, to, lambda ok, id=id: self._result(id, ok))
 

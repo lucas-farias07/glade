@@ -11,6 +11,7 @@ from glade.forest.forager import Forager
 from glade.ui.constants import BANNER
 from glade.ui.screens.add_contact import AddContactScreen
 from glade.ui.screens.manage_contacts import ManageContactsScreen
+from glade.ui.screens.network import NetworkScreen
 
 
 class MenuScreen(Screen):
@@ -37,6 +38,7 @@ class MenuScreen(Screen):
             yield Button("2. Text contact", id="text")
             yield Button("3. Manage contacts", id="manage")
             yield Button("4. Switch username", id="switch")
+            yield Button("5. Network settings", id="network")
             yield Button("Exit", id="exit", variant="error")
         yield Footer()
 
@@ -46,6 +48,8 @@ class MenuScreen(Screen):
                 self.app.push_screen(AddContactScreen())
             case "manage":
                 self.app.push_screen(ManageContactsScreen())
+            case "network":
+                self.app.push_screen(NetworkScreen())
             case "toggle-qr":
                 wrap = self.query_one("#qr-wrap")
                 wrap.display = not wrap.display

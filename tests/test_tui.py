@@ -4,9 +4,9 @@ import unittest
 
 from textual.widgets import Button, Input, Label, Static
 
-from glade._mycel import account, contacts, identity, payload, qr
+from glade._mycel import account, contacts, identity, payload, qr, settings
 from glade.ui import GladeApp
-from glade.ui.screens import AddContactScreen, LoginScreen, MenuScreen, SetupScreen
+from glade.ui.screens import AddContactScreen, LoginScreen, MenuScreen, NetworkScreen, SetupScreen
 from tests import FreshHome, pubkey
 
 SIZE = (100, 80)
@@ -115,6 +115,30 @@ class TuiTest(FreshHome, unittest.IsolatedAsyncioTestCase):
             await pilot.pause(0.3)
             self.assertTrue(menu.query_one("#qr-wrap").display)
             self.assertEqual(str(menu.query_one("#toggle-qr", Button).label), "Hide QR code")
+
+    async def test_network_screen_switches_rns_off_and_on(self):
+        account.setup("bob", "", "")
+        app = GladeApp()
+        async with app.run_test(size=SIZE) as pilot:
+            await log_in(pilot)
+            await pilot.click("#network")
+            await pilot.pause(0.3)
+            screen = app.screen
+            self.assertIsInstance(screen, NetworkScreen)
+            self.assertIn("RNS on", str(screen.query_one("#status", Static).render()))
+            self.assertEqual(str(screen.query_one("#rns", Button).label), "Turn RNS off")
+            await pilot.click("#rns")
+            await pilot.pause(0.3)
+            self.assertFalse(settings.rns_enabled())
+            self.assertIn("RNS off", str(screen.query_one("#status", Static).render()))
+            self.assertIn("next time", label(screen, "#note"))
+            self.assertEqual(str(screen.query_one("#rns", Button).label), "Turn RNS on")
+            await pilot.click("#rns")
+            await pilot.pause(0.3)
+            self.assertTrue(settings.rns_enabled())
+            await pilot.click("#back")
+            await pilot.pause(0.3)
+            self.assertIsInstance(app.screen, MenuScreen)
 
     async def test_wrong_passphrase_shows_a_message(self):
         account.setup("bob", "secret1", "secret1")

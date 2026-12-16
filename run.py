@@ -1,8 +1,9 @@
 import sys
 from getpass import getpass
 
-from glade._mycel import account, payload, qr
+from glade._mycel import account, payload, qr, settings
 from glade._mycel.identity import user_id
+from glade.forest import network
 from glade.forest.forager import Forager
 
 BANNER = """
@@ -21,6 +22,7 @@ MENU = """\
 | 2. Text friend      |
 | 3. Switch username  |
 | 4. Exit             |
+| 5. Network (RNS)    |
 |                     |
 | Ctrl+C/Ctrl+D exit  |
 ======================="""
@@ -76,6 +78,16 @@ def add_friend() -> None:
         print(e)
 
 
+def network_settings() -> None:
+    print(network.status())
+    on = settings.rns_enabled()
+    answer = input(f"Turn RNS {'off' if on else 'on'}? (y = yes, empty = no)-> ").strip().lower()
+    if answer in ("y", "yes"):
+        settings.save(rns=not on)
+        print(network.status())
+        print("Takes effect the next time you start Glade.")
+
+
 def run() -> None:
     if not account.has_identity():
         first_run()
@@ -101,8 +113,10 @@ def run() -> None:
                     print(f"Username is now {forager.name}")
             case "4":
                 return
+            case "5":
+                network_settings()
             case _:
-                print("Choose 1-4.")
+                print("Choose 1-5.")
 
 
 def main() -> None:

@@ -124,3 +124,50 @@ Not worth a model: the UI, the QR payload, the settings file, the size limit (Le
 ## What this thread already changed (for reference)
 
 Bugs 1 to 8 in [bugs-m1.md](bugs-m1.md); items 5 and 6 above; coverage from 88% to 99%; the commit suite (`scripts/check.sh`, about 6 s).
+
+## Added by the QA thread (thread "M1.2: QA")
+
+Found while testing, not bugs. Same ranking idea (first matters most) and the same effort scale. Findings that are bugs are in [qa-m1.md](qa-m1.md).
+Numbering continues from the list above.
+
+### 13. Glade has no log file of its own (effort S)
+- **Where:** `glade/__init__.py` (a `NullHandler` since the QA fix), every `log.exception` / `log.debug` in `forest/forager.py`, `river/rns.py`.
+- **Problem:** dropped packets, failed sends and transport crashes are logged but go nowhere. The QA fix had to hide Python's fallback handler (it printed tracebacks over the CLI), so the information is now invisible. RNS has its own `reticulum/logfile`; Glade has none.
+- **Fix:** a rotating `glade.log` (0600, `write_private`-style) in the data folder, level WARNING by default, never the message text or keys. Then QA-029 (RNS log growth) can be handled in the same place.
+
+### 14. `Forager.receive` returns nothing (effort S, needed by QA-018)
+- **Where:** `glade/forest/forager.py` `receive`, `glade/river/rns.py` `_received`.
+- **Problem:** the caller cannot tell "stored", "duplicate", "dropped" and "failed to store". RNS acks every packet whatever happens (QA-018), and tests have to inspect the store to know what happened.
+- **Fix:** return an enum (`STORED`, `DUPLICATE`, `DROPPED`) and let a store error propagate as one type; the transport then proves only for the first two.
+
+### 15. The data folder itself is not forced to 0700 (effort S)
+- **Where:** `glade/_mycel/files.py`, `identity.py`, `store/store.py` (`mkdir(mode=0o700, exist_ok=True)` only applies when it creates the folder).
+- **Problem:** a folder that already exists as 0755 (made by hand, by an installer, or by `mkdir -p`) stays 0755. Files inside are 0600, so nothing leaks today, but a filename list and sizes do.
+- **Fix:** `os.chmod(KEY_PATH, 0o700)` once at start, one helper called by both front-ends.
+
+### 16. A lock file for the data folder (effort S, QA-022)
+- **Where:** both front-ends, before `Forager(...)`.
+- **Problem:** two processes can share one data folder; see QA-022 and QA-018.
+- **Fix:** `fcntl.flock` on `<data folder>/lock`, released at exit. Android needs its own rule (one process per app), so keep it out of `_mycel/`.
+
+### 17. No test drives a real terminal (effort S)
+- **Where:** `tests/` (everything uses pipes or Textual's headless pilot).
+- **Problem:** `run.secret()` takes the `getpass` branch only on a tty, Textual's real key handling (`\r` for Enter, Ctrl+C priority bindings, Ctrl+D) and the QR colours on a real terminal were never run by a test. QA used a small `pty` script for this.
+- **Fix:** one `@slow` test with the standard `pty` module: start `run.py` and `glade/app.py`, type a first run, press Ctrl+C at a few prompts, check the exit code and that no traceback appears. About 60 lines, no new dependency.
+
+### 18. Textual text rules are spread over six screens (effort S)
+- **Where:** `glade/ui/screens/*.py`, `glade/ui/nickname.py`.
+- **Problem:** every `Label(f"...{typed text}...")` is a possible markup crash (QA-001, 002 were two of them). `nickname.plain()` now exists, but nothing stops the next screen from forgetting it.
+- **Fix:** a test that builds every screen with the nastiest strings (`[/]`, `[link=x]`, `[bold`) as username, nickname and typed link and renders it; add it to the commit suite so a new screen is covered by editing one list.
+
+### 19. The `local` setting has no UI, and the guide needs it (effort S)
+- **Where:** `glade/_mycel/settings.py`, `docs/08-internet-mode.md`.
+- **Problem:** the only way to test internet mode on one computer is to hand-edit `settings.json` (guide now says so). Anyone who is internet-only (a server, a Raspberry Pi in a closet) has the same need.
+- **Fix:** an "Also use the local network" toggle on the Network screen and CLI menu (default on).
+
+### 20. Rules to copy into the M3 spec and the Kotlin app (effort S)
+- Text rules found by QA that the phone app must share, so the two stay interoperable: a passphrase must be NFC-normalised (QA-030); a username or nickname is shown as plain text, with colour markup only if the user wants it and never links or actions; a nickname hint inside a `glade:` link is untrusted input; a message is acked only after it is stored (QA-018).
+
+### Models that QA adds to the earlier list
+- **Receive and acknowledge** (QA-018): states `arrived`, `stored`, `proved`; actions `store_ok`, `store_fails`, `prove`; invariant "the sender is told `SENT` only if the receiver stored it, or already had it". It belongs with the retry model (item 2 of the list above), because a missing proof is what makes the sender retry.
+- **Backoff with a clock that moves backwards** (QA-019): add `clock_set_back` and `clock_set_forward` actions to the retry model; the property is "an unsent message is attempted again within one backoff window of real time".

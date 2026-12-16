@@ -1,0 +1,7 @@
+name = "glade_proofs"
+defaultTargets = ["GladeProofs"]
+
+# No Mathlib on purpose: core Lean (omega, simp, decide) is enough for this small model,
+# and the build stays at a few seconds with nothing to download.
+[[lean_lib]]
+name = "GladeProofs"

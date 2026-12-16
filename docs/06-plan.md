@@ -50,22 +50,63 @@ Done when: a new user can create an identity, show a scannable QR, add a friend 
 
 Goal: two people on one LAN can exchange baskets with times sent and received.
 
-1. **Transport interface** in `river/`: `send(packet)`, `on_packet(callback)`, `start()`, `stop()`. Every later network implements it.
-2. **`river/rns.py`**: carry `packet.to_bytes()` as the payload of an RNS packet. Remove LXMF from `River` and from `requirements.txt` once nothing uses it.
-3. **Store** (`store/`, SQLite): baskets with state, pending queue, seen IDs. Create the file with mode `0600`.
-4. **Forager** (`forest/`): the glue.
-   - Outgoing: `seal` → store as `PENDING` → send → `SENT` on ack, `TO_RETRY` on failure.
-   - Incoming: `parse` → `verify` → dedup by `id` → `open_packet` → store with `received_at` → notify the UI.
-   - Retry policy: backoff using `attempt` and `last_attempt_at`, and a limit on attempts.
-5. **Discovery**: how a contact's key becomes an RNS destination, and when to announce.
-6. **UI**: chat screen per contact, each message showing time sent and time received, pending marker, contact key fingerprint.
-7. **QR**: done in M0.5. Here, only show the key fingerprint next to each chat.
-8. **RNS on/off switch** with a defined meaning (local-only interfaces versus off). Generate the RNS config from the app so users never edit it.
-9. **Tests**: store, dedup, retry, and an in-process test with two Forager instances over a fake transport.
+- [x] 1. **Transport interface** in `river/`: `send(packet_bytes, destination, on_result)`, `on_packet(callback)`, `on_peer(callback)`, `start()`, `stop()`. Every later network implements it. In-memory fake transport for tests.
+- [x] 2. **`river/rns.py`**: carries `packet.to_bytes()` as the payload of an RNS packet. LXMF removed from the code and from `requirements.txt`.
+- [x] 3. **Store** (`store/`, SQLite): baskets with state, pending queue, seen IDs. File mode `0600`.
+- [x] 4. **Forager** (`forest/`): the glue. Outgoing seal, store, send, `SENT` or `TO_RETRY`; incoming parse, verify, dedup, open, store, notify. Retry with backoff and an attempt limit.
+- [x] 5. **Discovery**: contact key to RNS destination, announce on start and every 5 minutes. Written in `04-networks-and-relaying.md`.
+- [x] 6. **RNS on/off switch** with a defined meaning, and an app-generated RNS config.
+- [x] 6b. **Internet mode (opt-in)**: a `TCPClientInterface` to a user-entered `host:port` and/or a `TCPServerInterface`, off by default, with a clear relay-node warning. Settings, TUI screen, CLI menu, `08-internet-mode.md`. Tested on localhost only (two processes, and through a separate `rnsd`).
+- [x] 7. **Message size**: hard limit, enforced in the Forager and shown in the UI. No fragmentation.
+- [x] 8. **UI**: chat screen per contact in the TUI, "Text friend" in the CLI, both on the same Forager. Times sent and received, pending marker, key fingerprint.
+- [x] 9. **Tests**: store, dedup, retry, size limit, two Foragers over the fake transport, TUI chat screen.
+- [x] 10. **Real run**: two instances with different `GLADE_HOME` folders, a message each way, delay measured. Done on one laptop, see "Measured" below. **Not done: two physical machines on a real Wi-Fi.**
+
+**Measured** (real RNS 1.5.7, real processes, one laptop, `tests/test_rns_live.py`; target 10 s):
+
+| Setup | Message | Delay |
+|-------|---------|-------|
+| Default settings (RNS AutoInterface, multicast discovery). Two network namespaces joined by a virtual cable stand in for two laptops. Warm: sent 10 s after both started | A to B, B to A | 11 ms, 5 ms |
+| Same, **cold start**: sent right after both started | A to B | **17.9 s** (3 runs, all 17.9 s): over the target. The first announce is lost while AutoInterface finds its peer, so the message waited for the 15 s retry timer |
+| Same, after adding three early announces (3, 8, 18 s after start) | A to B, B to A | **3.0 s**, 5 ms (3 runs) |
+| TCP over 127.0.0.1, one Glade hosting, one connecting (internet mode) | each way | 13 ms, 5 ms |
+| TCP over 127.0.0.1 through a separate `rnsd` node | each way | 12 ms, 4 ms |
+
+What was **not** possible or not checked: two Glade processes in the *same* network namespace cannot both run AutoInterface (the second cannot bind the port; RNS then killed the app, now reported instead). On this laptop's own Wi-Fi and virtual interface RNS logs "No multicast echoes received", so multicast on the real LAN here was not shown to work. Real latency, NAT and firewalls were not tested. The 3 s cold-start figure depends on how fast the real Wi-Fi finds peers.
 
 Done when: two laptops on one Wi-Fi network chat, a message to an offline friend stays pending and arrives when they come back, and a duplicate packet shows once. Measure the 10-second target here.
 
+Internet mode (6b) is part of M1 but is only **proven on localhost** (two processes, one machine). Across two real networks (NAT, firewalls, CGNAT, a real node) it has not been run: **the user will test it across two real networks themselves**, following `08-internet-mode.md`.
+
 Risk to check first: the RNS payload limit. A packet carries 146 bytes of overhead (header, nonce, Box tag and signature), so the usable text per packet may be near 230 bytes. Decide early between a hard text limit and fragmentation.
+
+## M1.2. Verification: proofs, tests, QA (after M1, before M1.5)
+
+Two threads, one after the other.
+
+1. **Proofs and tests** (Claude thread):
+   - [x] **Goal: find bugs in the implementation**, not to produce proofs for their own sake. Use Lean 4 on a small model of the core logic: the packet ID ignores `hops`, the ID ignores received time, dedup delivers a message at most once, and the retry state machine never goes backwards from `SENT`. Python cannot be proven directly, so tie the model to the code: write each Lean model from the Python source line by line, and add conformance tests that run the same cases through both (property-style tests in Python that mirror each theorem). A theorem that fails to prove, or a test that disagrees, is a bug report: list it, then fix it with a test. Say clearly which function each theorem covers and what is not covered. Keep it lean: only the small core, no big framework. Done: `proofs/`, `docs/proofs.md`, `docs/bugs-m1.md` (8 bugs, all fixed).
+   - [x] Unit tests for every module that lacks them. Done: line coverage 88% to 99% (see the commit history).
+   - [x] **Improvement review of the whole code base:** while reading the code for the proofs and tests, also look for improvements (duplication, unclear names, dead code, missing error handling, fragile threading, wrong layer, simpler designs, performance, anything that will hurt in M2 to M6). Write them in `docs/improvements-m1.md`, ranked, each with file, problem, suggested fix and effort. Apply only small, safe fixes with tests, in their own commits. Bigger ones are left for the user to choose. Done: the list is in `docs/improvements-m1.md`.
+   - [x] A **commit suite**: a fast set of tests that must always pass before check-in, run by `scripts/check.sh` and by an installable git `pre-commit` hook. Slow or network tests stay out of it. Done: about 6 s.
+2. [x] **QA** (Claude thread): exploratory QA of the TUI and CLI. Bad input, wrong passphrase, offline and online switching, duplicate and forged packets, a long message, a killed process in the middle of a send, a corrupted store. It files what it finds in `docs/qa-m1.md` and fixes small bugs with tests. It also adds any further improvement it notices to `docs/improvements-m1.md`. Done: `docs/qa-m1.md` (31 findings: 17 fixed with tests, 14 open, one of them high: QA-018, a received message acked even when saving it fails, which needs a TLA+ model before the fix), improvements 13 to 20 added.
+
+Done when: the proofs check, the commit suite runs in a few seconds and passes, and the QA report has no open high-severity item.
+
+## M1.5. Security checkpoint (before M2)
+
+Agreed with the user: stop after M1 and go through the security points together, with Claude, before starting M2. Nothing here is built until each point is decided.
+
+Because the user ID *is* the key, a key can never "change" silently: a new key is a new person. The real contact risks are a nickname re-added with a different key, one key saved under two nicknames, and look-alike nicknames. So the warning is built around those.
+
+- [ ] **Contact warnings** (chosen for this milestone because it is a small change in the add-contact flow, and the chat header already shows the fingerprint): warn when a nickname is re-used with a different key, when a key already exists under another nickname, and show the fingerprint when adding.
+- [ ] **SSH-key note:** the identity file stays permanent and keeps the OpenSSH format. Only add a warning in the docs and UI: if you also publish this public key as an SSH key (GitHub, `authorized_keys`), your Glade ID becomes linkable to that account.
+- [ ] **Forward secrecy:** decided to leave out for now and document as a known limit (recorded packets can be read by someone who later gets the key file). Real forward secrecy needs ratchets or prekeys, which is heavy for offline, one-way messaging.
+- [ ] **Replay:** reject packets whose sent time is too far in the past or future, and keep seen IDs at least as long as that window. To discuss.
+- [ ] **Local storage encryption: decided, field-level.** Derive a separate storage key from the identity seed with HKDF (own label, never the signing key). Encrypt the message text and the contacts file with an AEAD (PyNaCl SecretBox). Times, IDs and counts stay readable. It only protects when the user has a passphrase. Put the derivation in the M3 spec so Kotlin does the same.
+- [ ] **Internet mode** stays off by default and the UI says it uses a relay (already part of M1).
+
+Done when: each point above is marked decided, built or consciously dropped.
 
 ## M2. Relay
 
@@ -126,9 +167,8 @@ Done when: laptop and phone, using the same key, exchange baskets over BLE.
 
 ## M7. Hardening and release
 
-- Security review of the key handling, file modes, replay window and clock checks.
+- Final security review of the key handling, file modes, replay window and clock checks, ideally by someone other than the author (the checkpoint in M1.5 comes first).
 - Passphrase change flow, and the "no recovery" warning for a lost key.
-- Contact key-change warning.
 - Packaging for Linux and an APK. README with install steps.
 - A longer run with several devices to tune windows and limits.
 

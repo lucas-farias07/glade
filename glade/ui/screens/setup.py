@@ -19,8 +19,13 @@ class SetupScreen(Screen):
             yield Label("", id="msg")
             yield Button("Create identity", variant="primary", id="create")
 
-    def on_input_submitted(self, _: Input.Submitted) -> None:
-        self.create()
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        # Enter in the username box must not create the identity: it would skip the passphrase
+        # for ever. Enter moves on; an empty passphrase ("none") or the repeat box finishes.
+        if event.input.id == "user" or (event.input.id == "pwd" and event.value):
+            self.focus_next()
+        else:
+            self.create()
 
     def on_button_pressed(self, _: Button.Pressed) -> None:
         self.create()

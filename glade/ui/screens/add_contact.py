@@ -5,7 +5,7 @@ from textual.screen import Screen
 from textual.widgets import Button, Footer, Input, Label
 
 from glade._mycel import account
-from glade.ui.nickname import is_markup
+from glade.ui.nickname import plain
 
 
 class AddContactScreen(Screen):
@@ -36,7 +36,7 @@ class AddContactScreen(Screen):
         try:
             nick = account.add_friend(key, nick)
         except ValueError as e:
-            self.query_one("#msg", Label).update(str(e))
+            self.query_one("#msg", Label).update(plain(str(e)))
             return
-        self.app.notify(f"Added {nick}", markup=is_markup(nick))
+        self.app.notify(f"Added {nick}", markup=False)
         self.app.pop_screen()

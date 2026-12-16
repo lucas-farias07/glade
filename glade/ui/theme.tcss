@@ -26,3 +26,14 @@ ListItem.-highlight Label { background: $success; color: black; }
 #detail { margin-top: 1; }
 #qr-wrap { height: auto; margin-bottom: 1; }
 #qr { width: auto; }
+
+.wide { width: 90; max-width: 100%; }
+#messages {
+    height: 14; width: 100%; margin-top: 1;
+    border: ascii $success; background: black;
+}
+#log { width: 100%; }
+#fingerprint { margin-top: 1; }
+#count { margin-top: 1; }
+#count.over { color: red; }
+#offline { color: yellow; }

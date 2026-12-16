@@ -51,5 +51,5 @@ The identity file is a standard **OpenSSH Ed25519 private key**, so the same fil
 - **Key format on Android.** The Kotlin app must read the same OpenSSH PEM, including passphrase-encrypted ones (bcrypt KDF). Check library support early.
 - **Passphrase change and removal.** There is no flow for re-encrypting the key.
 - **Lost key.** There is no recovery by design. Say so in the UI.
-- **Contact trust.** Nothing shows the user that a contact's key changed. A key fingerprint view would help.
+- **Contact trust.** `identity.fingerprint(key)` (first 128 bits of SHA-256 of the key, in groups of four) is shown at the top of every chat and next to each friend in the CLI, so two people can read it to each other. Warnings for a re-used nickname or a key saved twice are not built (see the plan, M1.5).
 - **Contacts file** is plain JSON. Decide whether it needs protection beyond file mode.

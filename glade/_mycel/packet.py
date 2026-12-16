@@ -74,8 +74,11 @@ def verify(p: Packet) -> bool:
 def seal(seed: bytes, recipient: bytes, text: str, sent_ms: int | None = None) -> Packet:
     """Encrypt `text` to `recipient` (Ed25519 public key) and sign it with `seed` (Ed25519 seed)."""
     signing = SigningKey(seed)
-    box = Box(signing.to_curve25519_private_key(),
-              VerifyKey(recipient).to_curve25519_public_key())
+    try:
+        their_key = VerifyKey(recipient).to_curve25519_public_key()
+    except (ValueError, RuntimeError):   # wrong length, or 32 bytes that are not a usable key
+        raise ValueError("Not a valid public key.") from None
+    box = Box(signing.to_curve25519_private_key(), their_key)
     nonce = random(Box.NONCE_SIZE)
     ciphertext = box.encrypt(text.encode(), nonce).ciphertext
     sent_ms = int(time.time() * 1000) if sent_ms is None else sent_ms
@@ -96,6 +99,12 @@ def open_packet(seed: bytes, p: Packet) -> str:
         raise ValueError("not for this key") from None
 
 
+MAX_HOPS = 255   # the hops field is one byte
+
+
 def hopped(p: Packet) -> Packet:
-    """Copy for relaying, with one more hop. Signature and id are unchanged."""
+    """Copy for relaying, with one more hop. Signature and id are unchanged.
+    Raises ValueError at 255 hops (one byte): a relay has its own, lower, limit and checks it first."""
+    if p.hops >= MAX_HOPS:
+        raise ValueError("hop count at maximum")
     return Packet(p.version, p.hops + 1, p.sender, p.nonce, p.sent_ms, p.ciphertext, p.signature)

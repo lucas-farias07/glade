@@ -33,7 +33,8 @@ class CliTest(FreshHome):
                 "1", a.hex(), "alice",               # duplicate nickname
                 "1", "nonsense",                     # bad key
                 "1", pubkey().hex()[:-2],            # wrong length
-                "2", "7",                            # text friend, unknown choice
+                "2", "7",                            # text friend, no friend number 7
+                "9",                                 # unknown menu choice
                 "3", "robert",                       # switch username
                 "4")
         self.assertClean(r)
@@ -43,11 +44,48 @@ class CliTest(FreshHome):
         self.assertNotIn(ident.get_public_key().hex(), out)
         self.assertIn("█", out)                                      # the QR
         for want in ("Added alice", "Added carol", "Nickname already exists.", "Key must be hex.",
-                     "Key must be 32 bytes", "Not implemented yet.", "Choose 1-4.", "Username is now robert"):
+                     "Key must be 32 bytes", "Choose 1-2.", "Choose 1-5.", "Username is now robert"):
             self.assertIn(want, out)
         got = {c["nickname"]: c["key"] for c in contacts.load_contacts().values()}
         self.assertEqual(got, {"alice": a.hex(), "carol": b.hex()})
         self.assertEqual(account.read_username(), "robert")
+
+    def test_network_menu_turns_rns_off_and_on(self):
+        from glade._mycel import settings
+        self.assertFalse(settings.rns_enabled())      # tests start with RNS off
+        r = cli("bob", "", "",
+                "5", "1", "1", "1", "4",     # off -> on -> off -> on
+                "4")
+        self.assertClean(r)
+        self.assertIn("RNS on, this local network only", r.stdout)
+        self.assertIn("RNS off", r.stdout)
+        self.assertEqual(r.stdout.count("Takes effect the next time"), 3)
+        self.assertTrue(settings.rns_enabled())
+
+    def test_network_menu_internet_mode(self):
+        from glade._mycel import settings
+        r = cli("bob", "", "",
+                "5", "1",                       # RNS on
+                "2", "node.example.org:4965",   # connect to a node
+                "2", "ho st:1",                 # refused, nothing changes
+                "3", "5000",                    # host on port 5000
+                "3", "",                        # ... and stop
+                "9",                            # unknown choice
+                "4", "4")
+        self.assertClean(r)
+        for want in ("Node: node.example.org:4965", "Host may only have", "Hosting is now on",
+                     "Hosting is now off", "Choose 1-4.", "relay node", "not the message text",
+                     "node.example.org:4965"):
+            self.assertIn(want, r.stdout)
+        cfg = settings.load()
+        self.assertEqual((cfg["node"], cfg["listen"], cfg["listen_port"]),
+                         ("node.example.org:4965", False, 5000))
+
+    def test_internet_mode_is_off_by_default_and_the_menu_says_so(self):
+        r = cli("bob", "", "", "5", "1", "4", "4")
+        self.assertClean(r)
+        self.assertIn("No servers.", r.stdout)
+        self.assertNotIn("which keys talk to which", r.stdout)   # the warning only shows once it is on
 
     def test_qr_in_cli_is_the_users_payload(self):
         r = cli("bob", "", "", "4")

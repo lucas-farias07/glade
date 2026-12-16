@@ -9,8 +9,11 @@ from glade._mycel import account, qr
 from glade._mycel.identity import user_id
 from glade.forest.forager import Forager
 from glade.ui.constants import BANNER
+from glade.ui.nickname import plain
 from glade.ui.screens.add_contact import AddContactScreen
 from glade.ui.screens.manage_contacts import ManageContactsScreen
+from glade.ui.screens.network import NetworkScreen
+from glade.ui.screens.pick_contact import PickContactScreen
 
 
 class MenuScreen(Screen):
@@ -26,7 +29,7 @@ class MenuScreen(Screen):
         art = qr.render(account.my_payload(self.forager.identity, self.username))
         with Vertical(classes="box"):
             yield Static(BANNER, classes="banner")
-            yield Label(f"Logged in as {self.username}")
+            yield Label(plain(f"Logged in as {self.username}"))
             yield Label("Your key (public key):")
             yield Static(key, id="key")
             yield Button("Hide QR code", id="toggle-qr")
@@ -37,6 +40,7 @@ class MenuScreen(Screen):
             yield Button("2. Text contact", id="text")
             yield Button("3. Manage contacts", id="manage")
             yield Button("4. Switch username", id="switch")
+            yield Button("5. Network settings", id="network")
             yield Button("Exit", id="exit", variant="error")
         yield Footer()
 
@@ -44,13 +48,17 @@ class MenuScreen(Screen):
         match event.button.id:
             case "add":
                 self.app.push_screen(AddContactScreen())
+            case "text":
+                self.app.push_screen(PickContactScreen(self.forager))
             case "manage":
                 self.app.push_screen(ManageContactsScreen())
+            case "network":
+                self.app.push_screen(NetworkScreen())
             case "toggle-qr":
                 wrap = self.query_one("#qr-wrap")
                 wrap.display = not wrap.display
                 event.button.label = "Hide QR code" if wrap.display else "Show QR code"
             case "exit":
                 self.app.exit()
-            case _:
+            case "switch":
                 self.app.notify("Not implemented yet.", severity="warning")

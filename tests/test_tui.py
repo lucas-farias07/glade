@@ -4,10 +4,10 @@ import unittest
 
 from textual.widgets import Button, Input, Label, Static
 
-from glade._mycel import account, contacts, identity, payload, qr
+from glade._mycel import account, contacts, identity, payload, qr, settings
 from glade.ui import GladeApp
-from glade.ui.screens import AddContactScreen, LoginScreen, MenuScreen, SetupScreen
-from tests import FreshHome, pubkey
+from glade.ui.screens import AddContactScreen, LoginScreen, MenuScreen, NetworkScreen, SetupScreen
+from tests import FreshHome, instant_buttons, press, pubkey
 
 SIZE = (100, 80)
 
@@ -19,21 +19,21 @@ def label(screen, id_="#msg") -> str:
 async def log_in(pilot, pwd=""):
     screen = pilot.app.screen
     screen.query_one("#pwd", Input).value = pwd
-    await pilot.click("#login")
-    await pilot.pause(0.3)  # login runs on a 50 ms timer
+    await press(pilot, "#login")
+    await pilot.pause(0.1)  # login runs on a 50 ms timer
 
 
 class TuiTest(FreshHome, unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        asyncio.get_running_loop().slow_callback_duration = 10  # silence debug-mode noise
+        asyncio.get_running_loop().set_debug(False)      # debug mode records a stack per callback: slow
+        self.enterContext(instant_buttons())
 
     async def test_first_run_to_menu_with_qr_then_add_contacts(self):
         app = GladeApp()
         async with app.run_test(size=SIZE) as pilot:
             self.assertIsInstance(app.screen, SetupScreen)
             app.screen.query_one("#user", Input).value = "bob"
-            await pilot.click("#create")
-            await pilot.pause(0.3)  # buttons ignore presses while their 0.2s press effect runs
+            await press(pilot, "#create")
             self.assertIsInstance(app.screen, LoginScreen)
             await log_in(pilot)
             menu = app.screen
@@ -53,34 +53,27 @@ class TuiTest(FreshHome, unittest.IsolatedAsyncioTestCase):
             self.assertEqual(styles, {("#000000", "#ffffff")})
 
             # add contact: bad key, then URI with nickname from the link, then a bare key
-            await pilot.click("#add")
-            await pilot.pause(0.3)  # buttons ignore presses while their 0.2s press effect runs
+            await press(pilot, "#add")
             add = app.screen
             self.assertIsInstance(add, AddContactScreen)
             add.query_one("#key", Input).value = "abc"
-            await pilot.click("#add")
-            await pilot.pause(0.3)  # buttons ignore presses while their 0.2s press effect runs
+            await press(pilot, "#add")
             self.assertIn("hex", label(add))  # "Key must be hex."  (odd length)
             friend, other = pubkey(), pubkey()
             add.query_one("#key", Input).value = payload.encode(friend, "carol")
-            await pilot.click("#add")
-            await pilot.pause(0.3)  # buttons ignore presses while their 0.2s press effect runs
+            await press(pilot, "#add")
             self.assertIsInstance(app.screen, MenuScreen)
 
-            await pilot.click("#add")
-            await pilot.pause(0.3)  # buttons ignore presses while their 0.2s press effect runs
+            await press(pilot, "#add")
             add = app.screen
             add.query_one("#key", Input).value = other.hex()
-            await pilot.click("#add")
-            await pilot.pause(0.3)  # buttons ignore presses while their 0.2s press effect runs
+            await press(pilot, "#add")
             self.assertIn("required", label(add))   # bare key without nickname
             add.query_one("#nick", Input).value = "carol"
-            await pilot.click("#add")
-            await pilot.pause(0.3)  # buttons ignore presses while their 0.2s press effect runs
+            await press(pilot, "#add")
             self.assertIn("already exists", label(add))
             add.query_one("#nick", Input).value = "dave"
-            await pilot.click("#add")
-            await pilot.pause(0.3)  # buttons ignore presses while their 0.2s press effect runs
+            await press(pilot, "#add")
 
         got = {c["nickname"]: c["key"] for c in contacts.load_contacts().values()}
         self.assertEqual(got, {"carol": friend.hex(), "dave": other.hex()})
@@ -106,13 +99,11 @@ class TuiTest(FreshHome, unittest.IsolatedAsyncioTestCase):
             self.assertLessEqual(abs(left - right), 1)
             self.assertGreater(left, 0)
 
-            await pilot.click("#toggle-qr")
-            await pilot.pause(0.3)
+            await press(pilot, "#toggle-qr")
             self.assertFalse(menu.query_one("#qr-wrap").display)
             self.assertEqual(str(menu.query_one("#toggle-qr", Button).label), "Show QR code")
-            await pilot.pause(0.3)
-            await pilot.click("#toggle-qr")
-            await pilot.pause(0.3)
+            await pilot.pause(0.05)
+            await press(pilot, "#toggle-qr")
             self.assertTrue(menu.query_one("#qr-wrap").display)
             self.assertEqual(str(menu.query_one("#toggle-qr", Button).label), "Hide QR code")
 
@@ -148,13 +139,11 @@ class TuiTest(FreshHome, unittest.IsolatedAsyncioTestCase):
         async with app.run_test(size=SIZE) as pilot:
             app.screen.query_one("#pwd", Input).value = "abcdefgh"
             app.screen.query_one("#pwd2", Input).value = "nope"
-            await pilot.click("#create")
-            await pilot.pause(0.3)  # buttons ignore presses while their 0.2s press effect runs
+            await press(pilot, "#create")
             self.assertIn("match", label(app.screen))
             app.screen.query_one("#pwd", Input).value = "abc"
             app.screen.query_one("#pwd2", Input).value = "abc"
-            await pilot.click("#create")
-            await pilot.pause(0.3)  # buttons ignore presses while their 0.2s press effect runs
+            await press(pilot, "#create")
             self.assertIn("at least 4", label(app.screen))
             self.assertFalse(account.has_identity())
 

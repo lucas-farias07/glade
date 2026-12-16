@@ -31,12 +31,27 @@ Glade runs over one or more physical networks. Two **modes** can run at the same
  (BLE only relays BLE)    (LoRa only relays LoRa)
 ```
 
+### Discovery (decided, M1)
+
+How a contact's key becomes an address, and how we learn they are online:
+
+- **Address.** Every user listens on one RNS destination, `glade.inbox` (aspects `glade`, `inbox`), of type SINGLE. Its hash comes from the RNS identity, and that identity is built from the Ed25519 key (see [Identity](02-identity.md)). So anyone who has a contact's **32-byte key** can compute the destination: `identity.public_identity(key)` rebuilds the 64-byte RNS public key (X25519 conversion + Ed25519) and `rns.destination_hash(key)` hashes it. Nothing but the key is ever exchanged. A test checks that the computed hash equals the one the owner listens on.
+- **Announce.** `RnsTransport.start()` announces `glade.inbox` once, and then every **5 minutes** (`ANNOUNCE_INTERVAL`). The interval is modest on purpose: the start-up announce is what matters, the periodic one only covers a missed one. An announce carries no app data (no nickname), so it says only "this key is here".
+- **Hearing a friend.** An announce handler (filter `glade.inbox`) gives the Forager the announcing key through `Transport.on_peer`. The Forager then resets the attempt budget of every unsent basket for that key and sends them **immediately**, without waiting for the backoff. That is the "friend comes back online" path.
+- **Both sides start in either order.** If A starts first, B's start-up announce reaches A. If B starts first, A's does. No path request is needed on one LAN: with no known path RNS broadcasts on all interfaces, and the receiver's proof is the ack.
+- **Ack.** The receiving side sets `PROVE_ALL` on its destination, so RNS returns a delivery proof. That proof is what turns a basket into `SENT`. If none arrives within 10 seconds (`ACK_TIMEOUT`) the attempt counts as failed.
+- **The 10-second target.** Counted from "send" to "acked" while both sides are online and already know of each other (announce already heard or broadcast). It does not include start-up and the first announce.
+
+BLE and LoRa will need their own discovery; they plug in through the same `on_peer` hook.
+
 ## Current state in code
 
-- `requirements.txt` already includes `rns`, `lxmf` and `pyserial`.
+- `requirements.txt` includes `rns` and `pyserial`. LXMF is gone.
 - The packet format is in `glade/_mycel/packet.py`. Relays can use `verify()` and `hopped()` directly.
-- `River` starts `RNS.Reticulum()` and an LXMF router, announces the identity, and registers an announce handler. This is the Wi-Fi/RNS path.
-- Nothing exists yet for BLE, LoRa, relaying, the seen-ID list or the hop limit.
+- `glade/river/transport.py` is the interface (`start`, `stop`, `send(packet_bytes, destination, on_result)`, `on_packet`, `on_peer`, `max_packet`). `glade/river/fake.py` is an in-memory network used by the tests.
+- `glade/river/rns.py` is the Wi-Fi/RNS transport (`RnsTransport`): it carries `packet.to_bytes()` as the payload of an RNS packet, announces, and reports acks. Details above.
+- `glade/forest/forager.py` does sending, retry and receiving on top of any transports; `glade/store/` keeps baskets, the pending queue and seen IDs.
+- Nothing exists yet for BLE, LoRa, relaying, the seen-ID window or the hop limit.
 
 ## Open
 
@@ -48,4 +63,5 @@ Glade runs over one or more physical networks. Two **modes** can run at the same
 - **LoRa design.** Hardware (Pine) is not chosen. Payload size, airtime limits and legal duty cycle all apply. Decide how LoRa devices connect (serial through `pyserial`, or Bluetooth to the phone).
 - **Dual-network sending.** If a message goes out on both networks and the recipient can be reached on both, the receiver gets duplicates. Dedup by ID handles this, but the sender's own state (`SENT`) needs a rule for which ack counts.
 - **Mode switching UX.** What "mobile mode" turns on and off, and how it affects battery.
-- **Discovery.** How a device finds the recipient's address on each network (RNS announce on Wi-Fi, and something custom on BLE and LoRa).
+- **Discovery on BLE and LoRa.** Wi-Fi is decided (above). The other two still need their own way to find a recipient.
+- **Announce privacy.** An announce reveals that a key is online on the network. Acceptable on a LAN, to review before relays or public nodes.

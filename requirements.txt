@@ -1,0 +1,15 @@
+cffi==2.1.1
+cryptography==50.0.2
+linkify-it-py==2.2.0
+lxmf==1.2.1
+markdown-it-py==4.2.0
+mdit-py-plugins==0.6.1
+mdurl==0.1.2
+platformdirs==4.14.4
+pycparser==3.12
+Pygments==2.21.0
+pyserial==3.5
+rich==15.0.0
+rns==1.5.7
+textual==8.2.8
+typing_extensions==4.16.0

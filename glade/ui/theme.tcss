@@ -1,0 +1,26 @@
+Screen { align: center middle; background: black; color: $success; }
+.box { width: 60; height: auto; border: ascii $success; padding: 1 2; background: black; }
+.banner { margin-bottom: 1; }
+Label, Static { background: black; color: $success; }
+Input {
+    margin-top: 1; width: 100%; height: 3;
+    border: ascii $success; background: black; color: $success;
+}
+Input:focus { border: ascii white; }
+Button {
+    margin-top: 1; width: 100%; height: 3; min-width: 0;
+    border: ascii $success; background: black; color: $success;
+    text-style: none;
+}
+Button:hover, Button:focus { background: $success; color: black; text-style: bold; }
+#key { margin-bottom: 1; }
+#msg { color: red; }
+ListView {
+    height: auto; max-height: 10; width: 100%;
+    border: ascii $success; background: black;
+}
+ListView:focus { border: ascii white; }
+ListItem { background: black; color: $success; padding: 0 1; }
+ListItem.-highlight, ListView:focus > ListItem.-highlight { background: $success; color: black; }
+ListItem.-highlight Label { background: $success; color: black; }
+#detail { margin-top: 1; }

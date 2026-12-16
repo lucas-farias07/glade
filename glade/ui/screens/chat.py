@@ -31,6 +31,7 @@ class ChatScreen(Screen):
             yield Static(f"fingerprint: {fingerprint(self.key)}", id="fingerprint")
             with VerticalScroll(id="messages"):
                 yield Static("", id="log")
+            yield Label(view.NO_NETWORK if not self.forager.transports else "", id="offline")
             yield Label("", id="msg")
             yield Input(placeholder="Type a message and press Enter", id="text")
             yield Label("", id="count")

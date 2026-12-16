@@ -8,7 +8,7 @@ from glade._mycel import account, contacts
 from glade.ui import GladeApp
 from glade.ui.nickname import render
 from glade.ui.screens import LoginScreen, ManageContactsScreen, MenuScreen, PickContactScreen
-from tests import FreshHome, instant_buttons, press, pubkey
+from tests import FreshHome, SilentTransport, instant_buttons, press, pubkey
 from tests.test_tui import SIZE, label, log_in
 
 
@@ -64,6 +64,18 @@ class MarkupInTypedText(FreshHome, unittest.IsolatedAsyncioTestCase):
         app = GladeApp()
         async with app.run_test(size=SIZE):
             self.assertIn("none set", app.screen.query_one("#pwd", Input).placeholder)
+
+    async def test_the_chat_says_when_no_network_is_running(self):
+        account.setup("bob", "", "")
+        account.add_friend(pubkey().hex(), "carol")
+        for transports, shown in ((None, True), (lambda ident: [SilentTransport()], False)):
+            app = GladeApp(transports)       # the default: RNS is off in tests, so no transport
+            async with app.run_test(size=SIZE) as pilot:
+                await log_in(pilot)
+                await press(pilot, "#text")
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertEqual("No network is running" in label(app.screen, "#offline"), shown)
 
     async def test_a_damaged_contacts_file_is_explained_on_the_contact_screens_not_a_crash(self):
         account.setup("bob", "", "")

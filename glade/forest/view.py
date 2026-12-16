@@ -5,6 +5,10 @@ from glade.core.basket import Basket, BasketState
 from glade.forest.forager import MAX_ATTEMPTS, gave_up
 
 
+NO_NETWORK = ("No network is running (RNS is off, or it could not start): messages wait here "
+              "until Glade starts with the network on.")
+
+
 def clock(dt: datetime, now: datetime | None = None) -> str:
     """HH:MM:SS, with the date when it is not today."""
     now = now or datetime.now()

@@ -5,6 +5,7 @@ from glade._mycel import account, contacts, payload, qr, settings
 from glade._mycel import identity as ids
 from glade._mycel.identity import fingerprint, user_id
 from glade.core.text import printable
+from glade.core.basket import BasketState
 from glade.forest import network, view
 from glade.forest.forager import Forager
 from glade.store import StoreError
@@ -156,6 +157,8 @@ def chat(forager: Forager, nickname: str, key_hex: str, now_chatting: dict) -> N
     print(f"\n--- chat with {printable(nickname)} ---")
     print(f"fingerprint: {fingerprint(key)}")
     print(f"Up to {forager.max_text_bytes} bytes per message. /back to leave, /history to reprint.")
+    if not forager.transports:
+        print(view.NO_NETWORK)
     for b in forager.history(key)[-20:]:
         show(b, forager, nickname)
     now_chatting["key"] = key_hex
@@ -196,6 +199,9 @@ def run(transports=None) -> None:
     now_chatting = {"key": None}
 
     def incoming(event: str, b) -> None:   # runs on the transport's thread
+        if event == "updated" and b.state == BasketState.SENT and now_chatting["key"] == b.to_addr:
+            # the line printed when the message was sent still says "pending": tell them it arrived
+            print(f"\n    delivered: {printable(b.msg)[:40]}\nyou-> ", end="", flush=True)
         if event != "received":
             return
         try:

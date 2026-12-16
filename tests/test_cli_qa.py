@@ -6,7 +6,8 @@ from unittest import mock
 import run
 from glade._mycel import account, contacts, payload
 from glade.river.transport import Transport
-from tests import FreshHome, pubkey
+from tests import FreshHome, SilentTransport, pubkey
+from tests.test_cli_chat import Script
 from tests.test_cli import cli
 
 
@@ -80,3 +81,25 @@ class StartFailureTest(FreshHome):
                 pass
         self.assertIn("Broken could not start: port in use", out.getvalue())
         self.assertEqual(err.getvalue(), "")        # no traceback on stderr
+
+
+class ChatFeedbackTest(FreshHome):
+    def chat(self, transports, *lines):
+        if not account.has_identity():
+            account.setup("bob", "", "")
+            account.add_friend(pubkey().hex(), "carol")
+        out = io.StringIO()
+        with mock.patch("builtins.input", Script("", *lines)), mock.patch.object(run, "secret", lambda p: ""), \
+                contextlib.redirect_stdout(out):
+            run.run(lambda ident: transports)
+        return out.getvalue()
+
+    def test_a_delivery_that_arrives_later_is_announced_in_the_chat(self):
+        net = SilentTransport()
+        out = self.chat([net], "2", "1", "hi carol", lambda: net.calls[0](True), "/back", "4")
+        self.assertIn("[pending]", out)
+        self.assertIn("delivered: hi carol", out)
+
+    def test_the_chat_says_when_no_network_is_running(self):
+        self.assertIn("No network is running", self.chat([], "2", "1", "/back", "4"))
+        self.assertNotIn("No network is running", self.chat([SilentTransport()], "2", "1", "/back", "4"))

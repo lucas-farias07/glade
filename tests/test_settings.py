@@ -91,11 +91,12 @@ class ValidationEdgeTest(DefaultSettings):
         self.assertEqual(settings.parse_node("localhost:65535"), "localhost:65535")
         self.assertEqual(settings.parse_node("[2001:db8::1]:4965"), "[2001:db8::1]:4965")
         self.assertEqual(settings.parse_node("x:007"), "x:7")                   # port is normalised
+        self.assertEqual(settings.parse_node("x:\n1"), "x:1")                    # and whitespace around it goes
         long_label = "a" * 253
         self.assertEqual(settings.parse_node(f"{long_label}:1"), f"{long_label}:1")
         for bad in ("a" * 254 + ":1", "example.org.:1", "_x:1", "bücher.de:1",
                     "::1:4965", "[::1:4965", "[::1]4965", "[]:1", "http://x:1", "x:1:2", "x:1 y",
-                    "x :1", "x:\n1", "[1.2.3.4]:1", "", ":", "x:"):
+                    "x :1", "[1.2.3.4]:1", "", ":", "x:"):
             with self.assertRaises(ValueError, msg=repr(bad)):
                 settings.parse_node(bad)
 

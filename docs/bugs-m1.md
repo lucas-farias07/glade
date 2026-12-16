@@ -42,7 +42,7 @@ Nothing found is high. Status says what was done.
 - **What:** about 0.2 to 0.9 % of millisecond values between 1970 and 2023 are stored one less; present
   day values happened to be exact in 600 000 samples. It never touches the id (stored separately) or
   the display (seconds), and would only matter for ordering two baskets 1 ms apart.
-- **Status:** open, fix follows: `round()`.
+- **Status:** fixed in "Round the stored milliseconds instead of cutting them": `round()`.
 
 ## 5. `Forager.send` raises non-`ValueError` for an unusable key or text (low)
 

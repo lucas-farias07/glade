@@ -6,7 +6,7 @@ from pathlib import Path
 
 from glade.core.basket import Basket, BasketState
 from glade.store import Store
-from glade.store.store import DB_FILE
+from glade.store.store import DB_FILE, _dt, ms
 from tests import FreshHome
 
 ME, BOB, CAROL = "aa" * 32, "bb" * 32, "cc" * 32
@@ -137,6 +137,13 @@ class StoreTest(FreshHome):
         [t.join() for t in ts]
         self.assertEqual(errors, [])
         self.assertEqual(len(self.s.unsent()), 19)
+
+    def test_milliseconds_survive_the_trip_through_a_datetime(self):
+        # regression, docs/bugs-m1.md bug 4: int() cut 1079941470290.9999 down by one
+        import random
+        rng = random.Random(5)
+        for n in [1079941470291, 0, 1] + [rng.randrange(0, 4_000_000_000_000) for _ in range(20000)]:
+            self.assertEqual(ms(_dt(n)), n)
 
     def test_explicit_path(self):
         p = Path(tempfile.mkdtemp(dir=os.environ["GLADE_HOME"])) / "x" / "y.db"

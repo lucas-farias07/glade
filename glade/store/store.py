@@ -43,7 +43,7 @@ def _dt(ms):
 
 
 def ms(dt: datetime | None):
-    return None if dt is None else int(dt.timestamp() * 1000)
+    return None if dt is None else round(dt.timestamp() * 1000)
 
 
 def _basket(row) -> Basket:

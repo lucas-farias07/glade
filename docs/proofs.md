@@ -31,12 +31,13 @@ signature scheme, so none of them says anything about the strength of the crypto
 
 | Theorem | Says | Test |
 |---|---|---|
-| `id_ignores_hops`, `verify_ignores_hops`, `hopped_id`, `hopped_verify` | the id and the signature check do not depend on `hops` (any value) | `PacketIdTest.test_id_ignores_hops_for_every_hop_value`, `test_hopped_copy_...` |
+| `id_ignores_hops`, `verify_ignores_hops` | the id and the signature check do not depend on `hops` (any value) | `PacketIdTest.test_id_ignores_hops_for_every_hop_value`, `test_hopped_copy_...` |
 | `id_is_hash_of_wire_without_hops` | id = first 8 bytes of SHA-256 over the wire bytes without byte 1 | `test_id_is_sha256_of_the_wire_bytes_without_the_hops_byte` |
 | `same_id_if_only_hops_differ` | two accepted inputs that differ only in byte 1 have one id | `test_copies_that_differ_only_in_byte_1_...` |
 | (no received time in `Packet.id`'s type) | the id cannot depend on when it arrived | `test_received_time_cannot_change_the_id` |
-| `hopped_overflow` | **finding:** `hopped` at 255 hops is not encodable | see bug 1 |
-| `hopped_wellformed` | up to 254 hops `hopped` stays encodable | `test_hopped_stays_encodable_up_to_254_hops` |
+| `hopped_same_id_verify_and_hops` | a relayed copy has the same id and signature check, one more hop | `test_hopped_copy_has_the_same_id_and_still_verifies` |
+| `hopped_refuses_exactly_at_max`, `hopped_wellformed` | `hopped` refuses at 255 hops and only then; what it returns is encodable | `test_hopped_stays_encodable_and_refuses_at_255` |
+| `old_hopped_overflow` | the old, unguarded `hopped` at 255 was not encodable (bug 1, fixed) | `test_packet.test_hopped_refuses_to_go_past_one_byte` |
 
 ### (d) parse and the size limit: `Packet.lean` and `Size.lean`
 

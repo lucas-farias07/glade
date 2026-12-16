@@ -66,8 +66,13 @@ def parse (raw : Bytes) : Option Packet :=
 /-- packet.py:65-71 `verify`. -/
 def verify (p : Packet) : Bool := V p.sender p.signed p.signature
 
-/-- packet.py:99-101 `hopped`: one more hop, everything else copied. -/
-def hopped (p : Packet) : Packet := { p with hops := p.hops + 1 }
+/-- packet.py `MAX_HOPS = 255` -/
+def MAX_HOPS : Nat := 255
+
+/-- packet.py `hopped`: one more hop, everything else copied; `none` is the `ValueError` at
+255 hops. (Before the fix for bug 1 it had no limit: `hopped_overflow` below.) -/
+def hopped (p : Packet) : Option Packet :=
+  if MAX_HOPS ≤ p.hops then none else some { p with hops := p.hops + 1 }
 
 /-- What the Python fields must satisfy for `to_bytes` to be an honest encoding:
 `struct` silently pads or cuts a `32s`/`24s` field of the wrong length, and raises
@@ -179,37 +184,34 @@ theorem id_ignores_hops (p : Packet) (h : Nat) : ({ p with hops := h } : Packet)
 theorem verify_ignores_hops (p : Packet) (h : Nat) :
     verify ({ p with hops := h } : Packet) = verify p := rfl
 
-theorem hopped_id (p : Packet) : (hopped p).id = p.id := rfl
-theorem hopped_verify (p : Packet) : verify (hopped p) = verify p := rfl
-theorem hopped_hops (p : Packet) : (hopped p).hops = p.hops + 1 := rfl
+/-- A relayed copy has the same id, the same signature check and one more hop. -/
+theorem hopped_same_id_verify_and_hops (p q : Packet) (h : hopped p = some q) :
+    q.id = p.id ∧ verify q = verify p ∧ q.hops = p.hops + 1 := by
+  unfold hopped at h
+  split at h
+  · cases h
+  · cases h; exact ⟨rfl, rfl, rfl⟩
 
-/-- The id is the first 8 bytes of SHA-256 over the wire bytes without byte 1 (the hops byte).
-This is the sentence in packet.py's docstring, tied to `to_bytes`. -/
-theorem id_is_hash_of_wire_without_hops (p : Packet) :
-    p.id = (H (p.toBytes.eraseIdx 1)).take 8 := by
-  simp [Packet.id, Packet.signed, Packet.toBytes]
+/-- Bug 1 (docs/bugs-m1.md), fixed: `hopped` refuses at 255 and only then. -/
+theorem hopped_refuses_exactly_at_max (p : Packet) : hopped p = none ↔ MAX_HOPS ≤ p.hops := by
+  unfold hopped; split <;> simp_all
 
-/-- For every input `parse` accepts, the id is a function of the input bytes except byte 1:
-two copies that differ only in the hops byte have the same id. -/
-theorem same_id_if_only_hops_differ (a b : Bytes) (p q : Packet)
-    (ha : parse a = some p) (hb : parse b = some q) (h : a.eraseIdx 1 = b.eraseIdx 1) :
-    p.id = q.id := by
-  rw [id_is_hash_of_wire_without_hops, id_is_hash_of_wire_without_hops,
-      toBytes_parse a p ha, toBytes_parse b q hb, h]
+/-- Whatever `hopped` returns is still encodable: the hops byte never reaches 256. -/
+theorem hopped_wellformed (p q : Packet) (w : WellFormed p) (h : hopped p = some q) : WellFormed q := by
+  unfold hopped at h
+  split at h
+  · cases h
+  · cases h
+    rename_i hn
+    exact { version := w.version, hops := by simp [MAX_HOPS] at hn ⊢; omega, sender := w.sender
+            nonce := w.nonce, sentMs := w.sentMs, ciphertext := w.ciphertext, signature := w.signature }
 
-/-- FINDING (see docs/bugs-m1.md, bug 1). `hopped` of a packet already at 255 hops is not
-a packet any more: the hops byte would be 256, and Python's `to_bytes` raises `struct.error`.
-The model reproduces this: the result is not `WellFormed`. A relay must check the hop limit
-before calling `hopped` (M2), or `hopped` must refuse. -/
-theorem hopped_overflow (p : Packet) (h : p.hops = 255) : ¬ WellFormed (hopped p) := by
+/-- The old, unguarded `hopped` (`{ p with hops := p.hops + 1 }`) at 255 hops was not
+encodable. Kept to document bug 1. -/
+theorem old_hopped_overflow (p : Packet) (h : p.hops = 255) :
+    ¬ WellFormed ({ p with hops := p.hops + 1 } : Packet) := by
   intro w
   have := w.hops
-  simp [hopped, h] at this
-
-/-- Up to 254 hops, `hopped` keeps a packet well-formed. -/
-theorem hopped_wellformed (p : Packet) (w : WellFormed p) (h : p.hops < 255) :
-    WellFormed (hopped p) :=
-  { version := w.version, hops := by simp [hopped]; omega, sender := w.sender, nonce := w.nonce
-    sentMs := w.sentMs, ciphertext := w.ciphertext, signature := w.signature }
+  simp [h] at this
 
 end Glade

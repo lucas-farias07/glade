@@ -96,6 +96,12 @@ def open_packet(seed: bytes, p: Packet) -> str:
         raise ValueError("not for this key") from None
 
 
+MAX_HOPS = 255   # the hops field is one byte
+
+
 def hopped(p: Packet) -> Packet:
-    """Copy for relaying, with one more hop. Signature and id are unchanged."""
+    """Copy for relaying, with one more hop. Signature and id are unchanged.
+    Raises ValueError at 255 hops (one byte): a relay has its own, lower, limit and checks it first."""
+    if p.hops >= MAX_HOPS:
+        raise ValueError("hop count at maximum")
     return Packet(p.version, p.hops + 1, p.sender, p.nonce, p.sent_ms, p.ciphertext, p.signature)

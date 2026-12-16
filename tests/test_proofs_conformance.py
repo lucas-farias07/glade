@@ -200,12 +200,15 @@ class PacketParseTest(unittest.TestCase):
             self.assertEqual(packet.parse(packet.seal(self.a_seed, self.b_pub, "x", sent_ms=ok)
                                           .to_bytes()).sent_ms, ok)
 
-    def test_hopped_stays_encodable_up_to_254_hops(self):
+    def test_hopped_stays_encodable_and_refuses_at_255(self):
         p = packet.seal(self.a_seed, self.b_pub, "x")
         for _ in range(255):
-            p = packet.hopped(p)
-            self.assertEqual(packet.parse(p.to_bytes()).hops, p.hops)
+            q = packet.hopped(p)
+            self.assertEqual(packet.parse(q.to_bytes()).hops, p.hops + 1)
+            p = q
         self.assertEqual(p.hops, 255)
+        with self.assertRaises(ValueError):                       # hopped_refuses_at_max
+            packet.hopped(p)
 
 
 class SizeLimitTest(FreshHome):

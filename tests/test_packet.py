@@ -44,6 +44,15 @@ class PacketTest(unittest.TestCase):
         self.assertEqual(h.id, p.id)
         self.assertTrue(packet.verify(h))
 
+    def test_hopped_refuses_to_go_past_one_byte(self):
+        # regression, docs/bugs-m1.md bug 1: hopped() at 255 made a packet to_bytes() could not write
+        p = packet.seal(self.a_seed, self.b_pub, "hi")
+        for _ in range(255):
+            p = packet.hopped(p)
+        self.assertEqual(packet.parse(p.to_bytes()).hops, 255)
+        with self.assertRaisesRegex(ValueError, "maximum"):
+            packet.hopped(p)
+
     def test_id_is_8_bytes_and_stable_through_the_wire(self):
         p = packet.seal(self.a_seed, self.b_pub, "hi")
         self.assertEqual(len(p.id), 8)

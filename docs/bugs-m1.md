@@ -13,7 +13,7 @@ Nothing found is high. Status says what was done.
   that forgets to check the limit first would crash on the packet instead of dropping it.
 - **Reproduce:** `packet.hopped(dataclasses.replace(p, hops=255)).to_bytes()`.
 - **Impact:** none in M1 (nothing calls `hopped` yet). M2's relay loop will.
-- **Status:** open, fix follows: `hopped` raises `ValueError("hop count at maximum")`; the relay checks its own (lower) limit first.
+- **Status:** fixed in "Make hopped() refuse a packet at 255 hops": `hopped` raises `ValueError("hop count at maximum")`; the relay checks its own (lower) limit first.
 
 ## 2. A RECEIVED basket can be changed to PENDING or SENT by the store calls (low)
 

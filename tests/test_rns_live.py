@@ -31,10 +31,11 @@ def free_port() -> int:
 class Node:
     """A running tests/live_node.py. `home` can be reused to restart the same user."""
 
-    def __init__(self, test, cfg, home=None):
+    def __init__(self, test, cfg, home=None, prefix=()):
+        """`prefix` is a command that wraps the process (for example nsenter)."""
         self.home = home or tempfile.mkdtemp(prefix="glade-live-")
         self.p = subprocess.Popen(
-            [sys.executable, str(ROOT / "tests" / "live_node.py"), json.dumps(cfg)], cwd=ROOT,
+            [*prefix, sys.executable, str(ROOT / "tests" / "live_node.py"), json.dumps(cfg)], cwd=ROOT,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             env={**os.environ, "GLADE_HOME": self.home})
         test.addCleanup(self.kill)
@@ -42,7 +43,8 @@ class Node:
         threading.Thread(target=lambda: [self.lines.put(l.rstrip()) for l in self.p.stdout],
                          daemon=True).start()
         self.log: list[str] = []
-        self.key = bytes.fromhex(self.wait("READY", 30).split()[1])
+        self.ready = self.wait("READY", 30)
+        self.key = bytes.fromhex(self.ready.split()[1])
 
     def wait(self, prefix, timeout=TARGET):
         end = time.time() + timeout
@@ -133,6 +135,17 @@ class LiveTest(unittest.TestCase):
         b = Node(self, {"local": False, "node": f"127.0.0.1:{port}"})
         self.both_ways(a, b, settle=4.0)
 
+    def test_a_port_already_in_use_is_reported_and_does_not_kill_the_app(self):
+        with socket.socket() as busy:
+            busy.bind(("0.0.0.0", 0))
+            busy.listen()
+            node = Node(self, {"local": False, "listen": True,
+                               "listen_port": busy.getsockname()[1]})
+            self.assertIn("could not start", node.ready)      # READY still printed: app is alive
+            node.send(node, "queued, no network")             # nothing can go out
+            self.assertTrue(any(l.startswith("EVENT updated PENDING") for l in node.log), node.log)
+            self.assertIsNone(node.p.poll())                  # still running
+
     def test_message_to_an_offline_friend_arrives_when_they_come_back(self):
         port = free_port()
         a = Node(self, {"local": False, "listen": True, "listen_port": port})
@@ -146,6 +159,31 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(b2.key, b.key)
         b2.wait("EVENT received", 20)                      # announce -> immediate retry
         a.wait("EVENT updated SENT", 10)
+
+
+def can_unshare() -> bool:
+    try:
+        return subprocess.run(["unshare", "-Urn", "true"], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+@unittest.skipUnless(can_unshare(), "needs `unshare -Urn` (unprivileged user and network namespaces)")
+@unittest.skipIf(os.environ.get("GLADE_SKIP_LIVE"), "GLADE_SKIP_LIVE is set")
+class NetnsTest(unittest.TestCase):
+    """The default setup, local network only: two network namespaces joined by a virtual
+    cable stand in for two laptops on one Wi-Fi, and RNS AutoInterface finds the peer by
+    multicast. The first message is sent right after both start, with no waiting."""
+
+    def test_two_laptops_on_one_network_cold_start(self):
+        r = subprocess.run(["unshare", "-Urn", sys.executable, str(ROOT / "tests" / "netns_run.py")],
+                           cwd=ROOT, capture_output=True, text=True, timeout=150)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        delays = {l.split()[1]: float(l.split()[2]) for l in r.stdout.splitlines() if l.startswith("DELAY")}
+        self.assertEqual(set(delays), {"A->B", "B->A"}, r.stdout)
+        for name, seconds in delays.items():
+            self.assertLess(seconds, TARGET, name)
+            LAST_DELAYS[f"autointerface cold start {name}"] = seconds
 
 
 def tearDownModule():

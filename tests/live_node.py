@@ -10,9 +10,13 @@ stdout lines:   READY <key hex>
 stdin commands: send <key hex> <text> | state | quit
 """
 import json
+import os
 import sys
 import time
 from pathlib import Path
+
+if not os.environ.get("GLADE_HOME"):   # never touch (or announce) a real identity by accident
+    sys.exit("live_node.py needs GLADE_HOME set to a throwaway folder")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

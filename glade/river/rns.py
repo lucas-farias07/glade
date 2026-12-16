@@ -22,7 +22,11 @@ log = logging.getLogger(__name__)
 
 APP, ASPECT = "glade", "inbox"
 ACK_TIMEOUT = 10.0         # seconds to wait for the receiving device's proof
-ANNOUNCE_INTERVAL = 300.0  # seconds between announces ("I'm here"), besides the one at start
+ANNOUNCE_INTERVAL = 300.0  # seconds between announces ("I'm here"), besides the ones at start
+# Seconds between the first announces after start. The local network needs a few seconds to
+# find its peers, and an announce sent before that is lost; measured, without these the first
+# message to someone who just started took about 18 s (the retry timer) instead of a few.
+EARLY_ANNOUNCES = (3.0, 5.0, 10.0)
 MAX_PACKET = RNS.Packet.ENCRYPTED_MDU  # 383 with RNS's 500-byte MTU, see docs/03-messages.md
 
 CONFIG = """\
@@ -87,6 +91,13 @@ def destination_hash(key: bytes) -> bytes:
     return RNS.Destination.hash(ids.public_identity(key), APP, ASPECT)
 
 
+def _refuse_to_exit() -> None:
+    """Stands in for RNS.panic during start-up, so a port already in use or a missing network
+    interface becomes an error the app can show, not a silent kill of the whole process."""
+    raise OSError("an RNS interface could not start (port in use, or no usable network); "
+                  f"see the log file in {RNS.logfile or 'the reticulum folder'}")
+
+
 class _Birdsong:
     """Announce handler: someone nearby said 'I'm here'."""
     aspect_filter = f"{APP}.{ASPECT}"
@@ -102,13 +113,15 @@ class RnsTransport(Transport):
     max_packet = MAX_PACKET
 
     def __init__(self, identity, configdir: Path, node: str = "", listen_port: int = 0,
-                 local: bool = True, announce_interval: float = ANNOUNCE_INTERVAL) -> None:
+                 local: bool = True, announce_interval: float = ANNOUNCE_INTERVAL,
+                 early_announces: tuple = EARLY_ANNOUNCES) -> None:
         self._identity = identity
         self._configdir = Path(configdir)
         self._node = node
         self._listen_port = listen_port
         self._local = local
         self._interval = announce_interval
+        self._early = list(early_announces)
         self._me = ids.user_id(identity)
         self._running = False
         self._stop = threading.Event()
@@ -118,9 +131,14 @@ class RnsTransport(Transport):
     def start(self) -> None:
         write_config(self._configdir, self._node, self._listen_port, self._local)
         sigint = signal.getsignal(signal.SIGINT)
-        RNS.Reticulum(configdir=str(self._configdir), loglevel=RNS.LOG_WARNING,
-                      logdest=RNS.LOG_FILE)   # a log on stdout would wreck the TUI
-        signal.signal(signal.SIGINT, sigint)  # RNS would os._exit() on Ctrl+C
+        panic = RNS.panic
+        RNS.panic = _refuse_to_exit   # RNS calls os._exit(255) when an interface cannot be created
+        try:
+            RNS.Reticulum(configdir=str(self._configdir), loglevel=RNS.LOG_WARNING,
+                          logdest=RNS.LOG_FILE)   # a log on stdout would wreck the TUI
+        finally:
+            RNS.panic = panic
+            signal.signal(signal.SIGINT, sigint)  # RNS would os._exit() on Ctrl+C
 
         self._inbox = RNS.Destination(self._identity, RNS.Destination.IN,
                                       RNS.Destination.SINGLE, APP, ASPECT)
@@ -176,7 +194,8 @@ class RnsTransport(Transport):
             self._peer_seen(key)
 
     def _announce_loop(self) -> None:
-        while not self._stop.wait(self._interval):
+        waits = list(self._early)
+        while not self._stop.wait(waits.pop(0) if waits else self._interval):
             try:
                 self._inbox.announce()
             except Exception as e:

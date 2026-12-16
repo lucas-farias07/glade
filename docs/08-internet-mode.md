@@ -79,6 +79,7 @@ On **one machine only** (`tests/test_rns_live.py`; skip it with `GLADE_SKIP_LIVE
 
 - one Glade hosting (`TCPServerInterface`) and one connecting (`TCPClientInterface`) over `127.0.0.1`, a message each way;
 - both connecting to a separate `rnsd` process (`enable_transport = Yes`), a message each way;
-- a message sent while the friend's process was stopped stays pending and arrives when the same user starts again.
+- a message sent while the friend's process was stopped stays pending and arrives when the same user starts again;
+- hosting on a port that is already in use: the app reports it and keeps running (RNS alone would have killed it).
 
 All with the local-network interface off, so only the TCP path could carry the messages. Measured delays are in [the plan](06-plan.md). **Nothing here has been tested across two real networks**: NAT, firewalls, CGNAT, real latency and a real VPS are untested and are for you to try.

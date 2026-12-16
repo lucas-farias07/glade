@@ -116,6 +116,32 @@ class ConfigTest(FreshHome):
         self.assertEqual(set(ifaces), {"Internet node"})
 
 
+class AnnounceTest(FreshHome):
+    def test_a_few_early_announces_then_the_slow_cycle(self):
+        t = rns.RnsTransport(identity.create_identity(None), Path(os.environ["GLADE_HOME"]) / "r",
+                             announce_interval=0.2, early_announces=(0.01, 0.01, 0.01))
+        t._inbox = mock.Mock()
+        import threading
+        th = threading.Thread(target=t._announce_loop)
+        th.start()
+        import time
+        time.sleep(0.12)
+        self.assertEqual(t._inbox.announce.call_count, 3)    # the early ones, the slow cycle not yet
+        time.sleep(0.3)
+        self.assertGreaterEqual(t._inbox.announce.call_count, 4)
+        t._stop.set()
+        th.join(2)
+        self.assertFalse(th.is_alive())
+
+    def test_defaults_are_a_few_seconds_apart_then_five_minutes(self):
+        self.assertEqual(rns.EARLY_ANNOUNCES, (3.0, 5.0, 10.0))
+        self.assertEqual(rns.ANNOUNCE_INTERVAL, 300.0)
+
+    def test_rns_cannot_kill_the_process_while_starting(self):
+        with self.assertRaisesRegex(OSError, "could not start"):
+            rns._refuse_to_exit()
+
+
 class SendTest(FreshHome):
     def setUp(self):
         super().setUp()

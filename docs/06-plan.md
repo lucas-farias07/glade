@@ -60,7 +60,19 @@ Goal: two people on one LAN can exchange baskets with times sent and received.
 - [x] 7. **Message size**: hard limit, enforced in the Forager and shown in the UI. No fragmentation.
 - [x] 8. **UI**: chat screen per contact in the TUI, "Text friend" in the CLI, both on the same Forager. Times sent and received, pending marker, key fingerprint.
 - [x] 9. **Tests**: store, dedup, retry, size limit, two Foragers over the fake transport, TUI chat screen.
-- [ ] 10. **Real run**: two instances with different `GLADE_HOME` folders, a message each way, delay measured.
+- [x] 10. **Real run**: two instances with different `GLADE_HOME` folders, a message each way, delay measured. Done on one laptop, see "Measured" below. **Not done: two physical machines on a real Wi-Fi.**
+
+**Measured** (real RNS 1.5.7, real processes, one laptop, `tests/test_rns_live.py`; target 10 s):
+
+| Setup | Message | Delay |
+|-------|---------|-------|
+| Default settings (RNS AutoInterface, multicast discovery). Two network namespaces joined by a virtual cable stand in for two laptops. Warm: sent 10 s after both started | A to B, B to A | 11 ms, 5 ms |
+| Same, **cold start**: sent right after both started | A to B | **17.9 s** (3 runs, all 17.9 s): over the target. The first announce is lost while AutoInterface finds its peer, so the message waited for the 15 s retry timer |
+| Same, after adding three early announces (3, 8, 18 s after start) | A to B, B to A | **3.0 s**, 5 ms (3 runs) |
+| TCP over 127.0.0.1, one Glade hosting, one connecting (internet mode) | each way | 13 ms, 5 ms |
+| TCP over 127.0.0.1 through a separate `rnsd` node | each way | 12 ms, 4 ms |
+
+What was **not** possible or not checked: two Glade processes in the *same* network namespace cannot both run AutoInterface (the second cannot bind the port; RNS then killed the app, now reported instead). On this laptop's own Wi-Fi and virtual interface RNS logs "No multicast echoes received", so multicast on the real LAN here was not shown to work. Real latency, NAT and firewalls were not tested. The 3 s cold-start figure depends on how fast the real Wi-Fi finds peers.
 
 Done when: two laptops on one Wi-Fi network chat, a message to an offline friend stays pending and arrives when they come back, and a duplicate packet shows once. Measure the 10-second target here.
 

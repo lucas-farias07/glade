@@ -27,3 +27,10 @@ class FreshHome(unittest.TestCase):
 
 def pubkey() -> bytes:
     return bytes(SigningKey.generate().verify_key)
+
+
+def make_user(name: str):
+    """(identity, key) for a throwaway user, kept apart from the data folder's own identity."""
+    from glade._mycel import identity
+    ident = identity.create_identity(None, path=KEY_PATH / f"id-{name}")
+    return ident, identity.user_id(ident)

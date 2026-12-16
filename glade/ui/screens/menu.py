@@ -9,6 +9,7 @@ from glade._mycel import account, qr
 from glade._mycel.identity import user_id
 from glade.forest.forager import Forager
 from glade.ui.constants import BANNER
+from glade.ui.nickname import plain
 from glade.ui.screens.add_contact import AddContactScreen
 from glade.ui.screens.manage_contacts import ManageContactsScreen
 from glade.ui.screens.network import NetworkScreen
@@ -28,7 +29,7 @@ class MenuScreen(Screen):
         art = qr.render(account.my_payload(self.forager.identity, self.username))
         with Vertical(classes="box"):
             yield Static(BANNER, classes="banner")
-            yield Label(f"Logged in as {self.username}")
+            yield Label(plain(f"Logged in as {self.username}"))
             yield Label("Your key (public key):")
             yield Static(key, id="key")
             yield Button("Hide QR code", id="toggle-qr")

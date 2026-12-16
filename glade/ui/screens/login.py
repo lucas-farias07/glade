@@ -6,6 +6,7 @@ from textual.widgets import Button, Input, Label, Static
 from glade._mycel import account
 from glade.forest.forager import Forager
 from glade.ui.constants import BANNER
+from glade.ui.nickname import plain
 from glade.ui.screens.menu import MenuScreen
 
 
@@ -14,7 +15,7 @@ class LoginScreen(Screen):
         username = self.username = account.read_username()
         with Vertical(classes="box"):
             yield Static(BANNER, classes="banner")
-            yield Label(f"<logging in as {username}>")
+            yield Label(plain(f"<logging in as {username}>"))
             yield Input(placeholder="password", password=True, id="pwd")
             yield Label("", id="msg")
             yield Button("Log in", variant="primary", id="login")

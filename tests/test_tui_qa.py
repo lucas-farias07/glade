@@ -1,0 +1,53 @@
+"""Regressions found by QA (docs/qa-m1.md): text a person typed must never be read as markup."""
+import asyncio
+import unittest
+
+from textual.widgets import Input, Label
+
+from glade._mycel import account
+from glade.ui import GladeApp
+from glade.ui.nickname import render
+from glade.ui.screens import LoginScreen, MenuScreen
+from tests import FreshHome, instant_buttons, press, pubkey
+from tests.test_tui import SIZE, label, log_in
+
+
+class MarkupInTypedText(FreshHome, unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        asyncio.get_running_loop().set_debug(False)
+        self.enterContext(instant_buttons())
+
+    async def test_a_username_with_a_closing_tag_does_not_crash_the_login_or_menu(self):
+        for name in ("a[/b]", "[/]", "[link=http://x]a"):
+            account.setup(name, "", "")
+            app = GladeApp()
+            async with app.run_test(size=SIZE) as pilot:
+                self.assertIsInstance(app.screen, LoginScreen)
+                self.assertIn(f"<logging in as {name}>", [str(w.render()) for w in app.screen.query(Label)])
+                await log_in(pilot)
+                self.assertIsInstance(app.screen, MenuScreen)
+            account.PROFILE.unlink()
+            account.identity.IDENTITY_FILE.unlink()
+
+    async def test_an_error_that_repeats_the_typed_link_is_shown_as_typed(self):
+        account.setup("bob", "", "")
+        app = GladeApp()
+        async with app.run_test(size=SIZE) as pilot:
+            await log_in(pilot)
+            await press(pilot, "#add")
+            add = app.screen
+            add.query_one("#key", Input).value = "glade:[/]:00"
+            await press(pilot, "#add")
+            self.assertIn("'[/]'", label(add))
+
+    def test_a_nickname_keeps_its_colour_but_loses_links_and_click_actions(self):
+        self.assertEqual([s.style for s in render("[red]bob[/red]").spans], ["red"])
+        for hostile in ("[@click=app.quit]bob[/]", "[b @click=app.bell]bob", "[link='http://evil.example']bob[/]"):
+            c = render(hostile)
+            self.assertEqual(c.plain, "bob")
+            self.assertEqual(c.spans, [])
+        self.assertEqual(render("[/]").plain, "[/]")   # broken tag: plain text
+
+
+if __name__ == "__main__":
+    unittest.main()

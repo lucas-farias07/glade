@@ -75,7 +75,7 @@ def parse_node(text: str) -> str:
             ipaddress.IPv6Address(host[1:-1])
         except ValueError:
             raise ValueError("Not a valid IPv6 address.") from None
-    elif not _HOST.match(host) or len(host) > 253:
+    elif not _HOST.fullmatch(host) or len(host) > 253:
         raise ValueError("Host may only have letters, digits, dots and hyphens.")
     return f"{host}:{port}"
 

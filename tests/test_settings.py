@@ -16,6 +16,13 @@ class DefaultSettings(FreshHome):
 
 
 class SettingsTest(DefaultSettings):
+    def test_a_host_with_a_line_break_is_refused_so_it_cannot_reach_the_generated_config(self):
+        for bad in ("host\n:80", "host\r:80", "ho\nst:80"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                settings.parse_node(bad)
+        settings.SETTINGS_FILE.write_text('{"node": "host\\n:80"}')
+        self.assertEqual(settings.load()["node"], "")
+
     def test_default_is_rns_on_and_nothing_is_written(self):
         self.assertEqual(settings.load(), settings.DEFAULTS)
         self.assertTrue(settings.rns_enabled())

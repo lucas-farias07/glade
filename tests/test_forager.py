@@ -9,7 +9,7 @@ from glade.forest.forager import Forager, MessageTooLong
 from glade.river import rns
 from glade.river.fake import FakeNetwork
 from glade.store import Store
-from tests import FreshHome, make_user
+from tests import FreshHome, SilentTransport, make_user
 
 S = BasketState
 
@@ -370,3 +370,59 @@ class SizeLimitTest(World):
         f = Forager(ident, "solo", [], Store(self.path("solo")), tick_every=None)
         self.addCleanup(f.store.close)
         self.assertEqual(f.max_text_bytes, 237)
+
+
+class NoAnswerTest(FreshHome):
+    """A network that never calls back (docs/05 allows it): regression for docs/bugs-m1.md bug 3."""
+
+    def test_eight_attempts_with_no_answer_end_as_failed_not_pending_forever(self):
+        ident, _ = make_user("quiet")
+        _, peer = make_user("quiet-peer")
+        clock, t, seen = Clock(), SilentTransport(), []
+        f = Forager(ident, "quiet", [t], Store(KEY_PATH_DB("quiet")), clock=clock, tick_every=None)
+        self.addCleanup(f.store.close)
+        f.subscribe(lambda ev, b: seen.append(b.state))
+        f.start()
+        b = f.send(peer, "anyone?")
+        for _ in range(fg.MAX_ATTEMPTS - 1):
+            clock.now += fg.BACKOFF_CAP
+            f.tick()
+        got = f.store.get(b.id)
+        self.assertEqual((got.state, got.attempt), (S.PENDING, fg.MAX_ATTEMPTS))
+        self.assertFalse(fg.gave_up(got))                  # the 8th is still waiting for an answer
+        self.assertEqual(len(t.calls), fg.MAX_ATTEMPTS)
+        clock.now += fg.BACKOFF_CAP - 1
+        f.tick()
+        self.assertEqual(f.store.get(b.id).state, S.PENDING)    # not yet: one full window
+        clock.now += 1
+        f.tick()
+        got = f.store.get(b.id)
+        self.assertEqual((got.state, got.attempt), (S.TO_RETRY, fg.MAX_ATTEMPTS))
+        self.assertTrue(fg.gave_up(got))
+        self.assertEqual(seen[-1], S.TO_RETRY)             # the UI was told
+        self.assertEqual(len(t.calls), fg.MAX_ATTEMPTS)    # and nothing more is sent
+        clock.now += 10 * fg.BACKOFF_CAP
+        f.tick()
+        self.assertEqual(len(t.calls), fg.MAX_ATTEMPTS)
+        t.announce(peer)                                    # the friend is back: budget restarts
+        self.assertEqual(f.store.get(b.id).attempt, 1)
+
+    def test_a_late_ack_after_failed_still_counts(self):
+        ident, _ = make_user("quiet2")
+        _, peer = make_user("quiet2-peer")
+        clock, t = Clock(), SilentTransport()
+        f = Forager(ident, "quiet2", [t], Store(KEY_PATH_DB("quiet2")), clock=clock, tick_every=None)
+        self.addCleanup(f.store.close)
+        f.start()
+        b = f.send(peer, "x")
+        for _ in range(fg.MAX_ATTEMPTS + 1):
+            clock.now += fg.BACKOFF_CAP
+            f.tick()
+        self.assertEqual(f.store.get(b.id).state, S.TO_RETRY)
+        t.calls[0](True)
+        self.assertEqual(f.store.get(b.id).state, S.SENT)
+
+
+def KEY_PATH_DB(name):
+    from glade.config import KEY_PATH
+    return KEY_PATH / f"{name}.db"

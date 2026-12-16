@@ -156,9 +156,13 @@ class Forager:
         """Retry what is due: unsent baskets whose backoff has passed. Safe to call often."""
         now = self._clock()
         for b, raw in self.store.unsent():
-            if b.attempt >= MAX_ATTEMPTS:
-                continue
             last = b.last_attempt_at.timestamp() if b.last_attempt_at else None
+            if b.attempt >= MAX_ATTEMPTS:
+                # All attempts used. A network that never answers leaves the last one PENDING:
+                # after one more backoff window count it as failed, so the UI shows "failed".
+                if b.state == BasketState.PENDING and now >= last + backoff(b.attempt):
+                    self._result(b.id, False)
+                continue
             if b.attempt == 0 or now >= last + backoff(b.attempt):
                 self._attempt(b.id, raw, bytes.fromhex(b.to_addr))
 

@@ -67,7 +67,7 @@ def backoff (attempt : Nat) : Nat := min (15 * 2 ^ (attempt - 1)) 300
 
 /-- What can happen to a basket we sent. -/
 inductive Ev
-  /-- forager.py:155-163 `tick`. `due` is "attempt == 0 or now >= last + backoff" (any value). -/
+  /-- forager.py `tick`. `due` is "attempt == 0 or now >= last + backoff" (any value). -/
   | tick (due : Bool) (hasT : Bool)
   /-- forager.py:165-172 `_peer_back`: an announce, from this basket's contact or another. -/
   | peerBack (fromPeer : Bool) (hasT : Bool)
@@ -80,7 +80,10 @@ inductive Ev
 
 def step (b : B) : Ev → B
   | .tick due hasT =>
-      if b.inOutbox ∧ b.attempt < MAX_ATTEMPTS ∧ due = true then attemptOp hasT b else b
+      if b.inOutbox ∧ due = true then
+        (if b.attempt < MAX_ATTEMPTS then attemptOp hasT b
+         else markFailed b)    -- all attempts used, the last one never answered: failed (bug 3)
+      else b
   | .peerBack fromPeer hasT =>
       if fromPeer then (let r := resetAttempts (some b.peer) b
                         if r.inOutbox then attemptOp hasT r else r)
@@ -195,21 +198,25 @@ theorem restart_gives_fresh_budget (b : B) (hin : b.inOutbox = true) (hasT : Boo
   · unfold startAttempt; split <;> simp [r0]
   · simp [r0]
 
-/-! ## FINDING: a basket whose attempts ran out with no answer never shows as failed
-(docs/bugs-m1.md, bug 3) -/
+/-! ## 8 attempts with no answer end as failed (bug 3, docs/bugs-m1.md, fixed) -/
 
-/-- If the last attempt (the 8th) never got an ack or a failure, the basket stays PENDING:
-`tick` leaves it alone (attempt = 8) and `gave_up` needs TO_RETRY. Only a failure report,
-an announce or a restart changes it. -/
-theorem exhausted_without_result_is_stuck (b : B) (hst : b.st = .pending)
-    (ha : b.attempt = MAX_ATTEMPTS) (ticks : List (Bool × Bool)) :
-    ticks.foldl (fun c p => step c (.tick p.1 p.2)) b = b ∧ gaveUp b = false := by
-  refine ⟨?_, by simp [gaveUp, hst]⟩
-  induction ticks with
-  | nil => rfl
-  | cons p ps ih =>
-    have : step b (.tick p.1 p.2) = b := by simp [step, ha]
-    simpa [this] using ih
+/-- If the last attempt (the 8th) never got an ack or a failure, the basket is PENDING with 8
+attempts. Before the fix `tick` left it alone for ever (and `gave_up` needs TO_RETRY, so the UI
+never said "failed"). Now the next due `tick` turns it into TO_RETRY, and it counts as gave up. -/
+theorem exhausted_without_answer_becomes_failed (b : B) (hst : b.st = .pending)
+    (ha : b.attempt = MAX_ATTEMPTS) (hin : b.inOutbox = true) (hasT : Bool) :
+    (step b (.tick true hasT)).st = .toRetry ∧ gaveUp (step b (.tick true hasT)) = true := by
+  have hn : ¬ b.attempt < MAX_ATTEMPTS := by omega
+  simp [step, hin, markFailed, hst, gaveUp, ha, MAX_ATTEMPTS]
+
+/-- ... and it does not use a ninth attempt. -/
+theorem exhausted_tick_never_sends (b : B) (ha : MAX_ATTEMPTS ≤ b.attempt) (due hasT : Bool) :
+    (step b (.tick due hasT)).attempt = b.attempt := by
+  have hn : ¬ b.attempt < MAX_ATTEMPTS := by omega
+  unfold step
+  repeat' split
+  all_goals simp_all [markFailed]
+  all_goals split <;> simp_all
 
 /-! ## backoff -/
 

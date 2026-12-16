@@ -72,7 +72,7 @@ signature scheme, so none of them says anything about the strength of the crypto
 | `backoff_values`, `backoff_capped`, `backoff_mono`, `time_to_give_up` | 15, 30, 60, 120, 240, 300, 300 s; never decreasing; 1065 s (17 min 45 s) until it gives up | `test_backoff_numbers` |
 | `received_stays_received`, `received_terminal` | no event changes a RECEIVED basket | `test_store.test_received_stays_received` |
 | `old_received_becomes_pending`, `old_received_becomes_sent` | the store before the fix of bug 2 did change it | bug 2 |
-| `exhausted_without_result_is_stuck` | **finding:** 8 attempts with no answer stay PENDING, never "failed" | bug 3 |
+| `exhausted_without_answer_becomes_failed`, `exhausted_tick_never_sends` | 8 attempts with no answer end as failed after one more backoff window, with no 9th attempt (bug 3, fixed) | `test_forager.NoAnswerTest`, and the differential test |
 
 The differential test (`ModelBasket` in the test file) is the Python twin of `Retry.lean`'s
 `step`. It runs 25 random sequences of ticks at random times, announces, acks, failures

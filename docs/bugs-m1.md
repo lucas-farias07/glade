@@ -33,7 +33,7 @@ Nothing found is high. Status says what was done.
   TO_RETRY, so it shows "retrying (8/8)" forever instead of "failed, will retry when they are back".
   RNS always reports (it has its own 10 s timeout), so M1 is not hit.
 - **Reproduce:** a transport whose `send` never calls back; tick 8 times with the clock advanced.
-- **Status:** open, fix follows: `tick` marks a PENDING basket as failed when its 8th attempt has had a full backoff window with no answer.
+- **Status:** fixed in "Mark a basket failed when its last attempt is never answered": `tick` marks a PENDING basket as failed when its 8th attempt has had a full backoff window with no answer.
 
 ## 4. Sent times before 2023 come back 1 ms off from the store (low, cosmetic)
 

@@ -37,3 +37,34 @@ def make_user(name: str):
     from glade._mycel import identity
     ident = identity.create_identity(None, path=KEY_PATH / f"id-{name}")
     return ident, identity.user_id(ident)
+
+
+class SilentTransport:
+    """Built lazily below: a transport that accepts every send and answers nothing, so the
+    test decides if and when an ack or a failure comes (`calls` holds the callbacks)."""
+
+
+def _silent():
+    from glade.river.transport import Transport
+
+    class Silent(Transport):
+        max_packet = 383
+
+        def __init__(self):
+            self.calls = []
+
+        def start(self):
+            pass
+
+        def stop(self):
+            pass
+
+        def send(self, packet_bytes, destination, on_result=None):
+            self.calls.append(on_result)
+
+        def announce(self, key):
+            self._peer_seen(key)
+    return Silent
+
+
+SilentTransport = _silent()

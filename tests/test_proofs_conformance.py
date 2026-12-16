@@ -24,9 +24,8 @@ from glade.core.basket import BasketState as S
 from glade.forest import forager as fg
 from glade.forest.forager import Forager, MessageTooLong
 from glade.river.fake import FakeNetwork
-from glade.river.transport import Transport
 from glade.store import Store
-from tests import FreshHome, make_user
+from tests import FreshHome, SilentTransport, make_user
 
 
 def keypair():
@@ -362,26 +361,6 @@ class DedupTest(FreshHome):
         self.assertEqual(len(self.shown), 1)
 
 
-class SilentTransport(Transport):
-    """Accepts every send and answers nothing: the test decides if and when the ack comes."""
-    max_packet = 383
-
-    def __init__(self):
-        self.calls = []
-
-    def start(self):
-        pass
-
-    def stop(self):
-        pass
-
-    def send(self, packet_bytes, destination, on_result=None):
-        self.calls.append(on_result)
-
-    def announce(self, key):
-        self._peer_seen(key)
-
-
 class ModelBasket:
     """The Python twin of Retry.lean's `step`, with the clock the Lean model leaves free:
     `due` is "attempt == 0 or now >= last + backoff(attempt)" exactly as in Forager.tick."""
@@ -400,8 +379,11 @@ class ModelBasket:
 
     def tick(self, now):
         due = self.attempt == 0 or now >= self.last + fg.backoff(self.attempt)
-        if self.in_outbox and self.attempt < fg.MAX_ATTEMPTS and due:
-            self.attempt_op(now)
+        if self.in_outbox and due:
+            if self.attempt < fg.MAX_ATTEMPTS:
+                self.attempt_op(now)
+            else:                                  # no answer to the last attempt: failed
+                self.nack()
 
     def peer_back(self, now):
         self.reset()

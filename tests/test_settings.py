@@ -78,6 +78,58 @@ class InternetSettingsTest(DefaultSettings):
         self.assertFalse(settings.load()["listen"])
 
 
+class ValidationEdgeTest(DefaultSettings):
+    def test_ports(self):
+        for text, port in (("1", 1), (" 80 ", 80), ("65535", 65535), ("+5", 5), ("007", 7)):
+            self.assertEqual(settings.parse_port(text), port, text)
+        for bad in ("", " ", "0", "-1", "65536", "1e3", "1.5", "80a", "0x50", "five"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                settings.parse_port(bad)
+
+    def test_node_edge_cases(self):
+        self.assertEqual(settings.parse_node("A.Example.ORG:1"), "A.Example.ORG:1")
+        self.assertEqual(settings.parse_node("localhost:65535"), "localhost:65535")
+        self.assertEqual(settings.parse_node("[2001:db8::1]:4965"), "[2001:db8::1]:4965")
+        self.assertEqual(settings.parse_node("x:007"), "x:7")                   # port is normalised
+        long_label = "a" * 253
+        self.assertEqual(settings.parse_node(f"{long_label}:1"), f"{long_label}:1")
+        for bad in ("a" * 254 + ":1", "example.org.:1", "_x:1", "bücher.de:1",
+                    "::1:4965", "[::1:4965", "[::1]4965", "[]:1", "http://x:1", "x:1:2", "x:1 y",
+                    "x :1", "x:\n1", "[1.2.3.4]:1", "", ":", "x:"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                settings.parse_node(bad)
+
+    def test_save_replaces_the_file_whole_and_keeps_it_private(self):
+        settings.save(rns=False)
+        os.chmod(settings.SETTINGS_FILE, 0o644)
+        settings.save(listen=True)
+        self.assertEqual(os.stat(settings.SETTINGS_FILE).st_mode & 0o777, 0o600)
+        self.assertEqual(sorted(p.name for p in settings.SETTINGS_FILE.parent.glob("settings*")),
+                         ["settings.json"])
+        self.assertEqual(json.loads(settings.SETTINGS_FILE.read_text())["rns"], False)  # merged
+
+    def test_save_drops_unknown_keys_and_a_wrong_type_falls_back_when_loaded(self):
+        settings.SETTINGS_FILE.write_text(json.dumps({"rns": False, "old_option": 1}))
+        settings.save(listen=True)
+        self.assertNotIn("old_option", json.loads(settings.SETTINGS_FILE.read_text()))
+        settings.save(rns="yes", listen_port="5000")
+        cfg = settings.load()
+        self.assertEqual((cfg["rns"], cfg["listen_port"]), (True, settings.DEFAULT_PORT))
+
+    def test_set_listen_keeps_the_port_when_none_is_given(self):
+        settings.set_listen(True, 5000)
+        settings.set_listen(False, " ")
+        settings.set_listen(True)
+        self.assertEqual((settings.load()["listen"], settings.load()["listen_port"]), (True, 5000))
+
+    def test_settings_file_that_is_a_folder_or_binary_gives_defaults(self):
+        settings.SETTINGS_FILE.mkdir()
+        self.assertEqual(settings.load(), settings.DEFAULTS)
+        settings.SETTINGS_FILE.rmdir()
+        settings.SETTINGS_FILE.write_bytes(b"\xff\xfe\x00junk")
+        self.assertEqual(settings.load(), settings.DEFAULTS)
+
+
 class TransportsTest(DefaultSettings):
     def test_rns_off_builds_no_transport_and_never_loads_rns(self):
         import subprocess, sys

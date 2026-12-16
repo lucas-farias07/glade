@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -149,6 +150,96 @@ class StoreTest(FreshHome):
         p = Path(tempfile.mkdtemp(dir=os.environ["GLADE_HOME"])) / "x" / "y.db"
         Store(p).close()
         self.assertEqual(os.stat(p).st_mode & 0o777, 0o600)
+
+
+class StoreErrorsTest(FreshHome):
+    """What happens when the file or the data is not as expected."""
+
+    def test_a_corrupt_file_is_refused_and_left_alone(self):
+        import sqlite3
+        junk = b"this is not a sqlite database " * 20
+        DB_FILE.write_bytes(junk)
+        with self.assertRaises(sqlite3.DatabaseError):
+            Store()
+        self.assertEqual(DB_FILE.read_bytes(), junk)            # not "repaired" or emptied
+        self.assertEqual(os.stat(DB_FILE).st_mode & 0o777, 0o600)
+
+    def test_a_folder_in_the_place_of_the_file_is_an_error(self):
+        DB_FILE.mkdir()
+        with self.assertRaises(OSError):
+            Store()
+
+    def test_a_locked_database_raises_and_works_again_when_released(self):
+        import sqlite3
+        s = Store()
+        s.add_outgoing(basket(), b"p")
+        real = sqlite3.connect
+        with mock.patch("glade.store.store.sqlite3.connect",
+                        lambda path, **kw: real(path, timeout=0.05, **kw)):
+            other = Store()                                     # a second user of the same file
+        self.addCleanup(other.close)
+        self.addCleanup(s.close)
+        with s._lock:
+            s._db.execute("BEGIN EXCLUSIVE")                    # first one holds the write lock
+            with self.assertRaises(sqlite3.OperationalError):
+                other.add_outgoing(basket(b"\x02" * 8), b"p")
+            s._db.execute("ROLLBACK")
+        other.add_outgoing(basket(b"\x02" * 8), b"p")
+        self.assertEqual(len(s.unsent()), 2)
+
+    def test_a_duplicate_id_is_refused_and_the_first_basket_is_untouched(self):
+        import sqlite3
+        s = Store()
+        self.addCleanup(s.close)
+        s.add_outgoing(basket(msg="first"), b"one")
+        with self.assertRaises(sqlite3.IntegrityError):
+            s.add_outgoing(basket(msg="second"), b"two")
+        self.assertEqual(s.get(b"\x01" * 8).msg, "first")
+        self.assertEqual([raw for _, raw in s.unsent()], [b"one"])
+
+    def test_add_incoming_is_all_or_nothing(self):
+        s = Store()
+        self.addCleanup(s.close)
+        b = basket(frm=BOB, to=ME, state=BasketState.RECEIVED, received_at=T0)
+        with mock.patch.object(s, "_insert", side_effect=RuntimeError("disk full")):
+            with self.assertRaises(RuntimeError):
+                s.add_incoming(b, T0)
+        self.assertFalse(s.is_seen(b.id))                       # the seen row was rolled back
+        self.assertTrue(s.add_incoming(b, T0))                  # so a later copy is still accepted
+
+    def test_file_mode_is_private_whatever_the_umask(self):
+        old = os.umask(0)
+        try:
+            s = Store(Path(os.environ["GLADE_HOME"]) / "umask-test" / "x.db")
+            s.add_outgoing(basket(), b"p")
+            s.close()
+        finally:
+            os.umask(old)
+        folder = Path(os.environ["GLADE_HOME"]) / "umask-test"
+        self.assertEqual(os.stat(folder).st_mode & 0o777, 0o700)
+        for f in folder.iterdir():
+            self.assertEqual(os.stat(f).st_mode & 0o077, 0, f.name)
+
+    def test_unknown_ids_are_harmless(self):
+        s = Store()
+        self.addCleanup(s.close)
+        nope = b"\xee" * 8
+        self.assertIsNone(s.get(nope))
+        self.assertFalse(s.mark_sent(nope, T0))
+        self.assertFalse(s.mark_failed(nope))
+        s.start_attempt(nope, T0)
+        s.reset_attempts("zz")
+        self.assertEqual((s.unsent(), s.conversation(ME, BOB)), ([], []))
+
+    def test_opening_the_same_file_twice_keeps_one_schema(self):
+        s = Store()
+        s.add_outgoing(basket(), b"p")
+        s.close()
+        for _ in range(3):
+            Store().close()
+        s = Store()
+        self.addCleanup(s.close)
+        self.assertEqual(len(s.unsent()), 1)
 
 
 if __name__ == "__main__":

@@ -65,6 +65,50 @@ class PayloadTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             payload.encode(KEY[:31])
 
+    def test_odd_but_legal_links(self):
+        k = KEY.hex()
+        cases = {
+            f"glade:1:{k}?n=": "",                       # empty hint
+            f"glade:1:{k}?n=%20%20": "",                 # blank hint
+            f"glade:1:{k}?n=a&n=b": "a",                 # first one wins
+            f"glade:1:{k}?x=1": "",
+            f"glade:1:{k}?": "",
+            f"glade:1:{k}?n=%ff%fe": "\ufffd\ufffd",       # bad UTF-8 becomes replacement characters
+            f"glade:1:{k}?n=a+b": "a b",                 # parse_qs reads + as a space
+            f"glade:1:{k}?n=%5Bred%5D": "[red]",
+            f"glade:1:{k}?n=%0Aline": "line",            # surrounding whitespace is stripped
+        }
+        for text, hint in cases.items():
+            self.assertEqual(payload.decode(text), (KEY, hint), text)
+
+    def test_things_after_the_key_are_not_ignored(self):
+        k = KEY.hex()
+        for bad in (f"glade:1:{k}#frag", f"glade:1:{k}/", f"glade:1:{k} x", f"glade:1:{k}:2",
+                    f"glade://{k}", f"glade:1:{k}\n{k}"):
+            with self.assertRaises(ValueError, msg=bad):
+                payload.decode(bad)
+
+    def test_decode_never_raises_anything_but_value_error(self):
+        import random
+        rng = random.Random(6)
+        alphabet = "glade:1?n=%&abcdef0123456789 \n[]\x00é"
+        for _ in range(3000):
+            text = "".join(rng.choice(alphabet) for _ in range(rng.randrange(0, 90)))
+            try:
+                payload.decode(text)
+            except ValueError:
+                pass
+
+    def test_encode_cuts_the_nickname_by_its_encoded_size_not_its_length(self):
+        for nick in ("a" * 100, "é" * 100, "🌲" * 100, "[" * 100):
+            link = payload.encode(KEY, nick)
+            self.assertLessEqual(len(link.split("?n=")[1]), payload.MAX_NICK_ENCODED)
+            self.assertEqual(payload.decode(link)[0], KEY)
+
+    def test_encode_strips_and_drops_a_blank_nickname(self):
+        self.assertEqual(payload.encode(KEY, "   "), f"glade:1:{KEY.hex()}")
+        self.assertEqual(payload.decode(payload.encode(KEY, "  bob  ")), (KEY, "bob"))
+
 
 if __name__ == "__main__":
     unittest.main()

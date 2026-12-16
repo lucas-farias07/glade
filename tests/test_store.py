@@ -162,6 +162,11 @@ class StoreErrorsTest(FreshHome):
         with self.assertRaises(sqlite3.DatabaseError):
             Store()
         self.assertEqual(DB_FILE.read_bytes(), junk)            # not "repaired" or emptied
+        import gc, warnings
+        with warnings.catch_warnings(record=True) as seen:     # no connection left open behind the error
+            warnings.simplefilter("always")
+            gc.collect()
+        self.assertEqual([w for w in seen if issubclass(w.category, ResourceWarning)], [])
         self.assertEqual(os.stat(DB_FILE).st_mode & 0o777, 0o600)
 
     def test_a_folder_in_the_place_of_the_file_is_an_error(self):

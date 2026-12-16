@@ -60,8 +60,12 @@ class Store:
         os.chmod(path, 0o600)
         self._lock = threading.RLock()
         self._db = sqlite3.connect(path, check_same_thread=False)
-        with self._lock, self._db:
-            self._db.executescript(SCHEMA)
+        try:
+            with self._lock, self._db:
+                self._db.executescript(SCHEMA)
+        except Exception:   # not a database, locked...: do not leave the file open behind the error
+            self._db.close()
+            raise
 
     def close(self) -> None:
         with self._lock:

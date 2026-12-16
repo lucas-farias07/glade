@@ -192,5 +192,117 @@ class SendTest(FreshHome):
         self.assertEqual((got, peers), ([b"data"], [other]))
 
 
+class StartStopTest(FreshHome):
+    """RnsTransport.start/stop with the RNS library replaced by mocks (RNS can start only once
+    per process; the real thing runs in test_rns_live.py)."""
+
+    def setUp(self):
+        super().setUp()
+        import signal
+        self.signal = signal
+        self.addCleanup(setattr, rns.RNS, "panic", rns.RNS.panic)
+        self.addCleanup(signal.signal, signal.SIGINT, signal.getsignal(signal.SIGINT))
+        for name in ("Reticulum", "Destination", "Transport"):
+            p = mock.patch.object(rns.RNS, name)
+            setattr(self, name, p.start())
+            self.addCleanup(p.stop)
+        self.dir = Path(os.environ["GLADE_HOME"]) / "ret"
+        self.t = rns.RnsTransport(identity.create_identity(None), self.dir,
+                                  announce_interval=60, early_announces=(60,))
+
+    def stop(self):
+        self.t.stop()
+        for th in __import__("threading").enumerate():
+            if th.name == "glade-announce":
+                th.join(2)
+                self.assertFalse(th.is_alive())
+
+    def test_start_writes_the_config_listens_acks_and_announces(self):
+        self.t.start()
+        self.addCleanup(self.stop)
+        self.assertTrue((self.dir / "config").exists())
+        kw = self.Reticulum.call_args.kwargs
+        self.assertEqual((kw["configdir"], kw["logdest"]), (str(self.dir), rns.RNS.LOG_FILE))
+        inbox = self.Destination.return_value
+        self.Destination.assert_called_once_with(self.t._identity, self.Destination.IN,
+                                                 self.Destination.SINGLE, "glade", "inbox")
+        inbox.set_proof_strategy.assert_called_once_with(self.Destination.PROVE_ALL)   # this is the ack
+        inbox.set_packet_callback.assert_called_once_with(self.t._received)
+        (handler,) = self.Transport.register_announce_handler.call_args.args
+        self.assertEqual(handler.aspect_filter, "glade.inbox")
+        inbox.announce.assert_called_once_with()                                        # at once
+        self.assertTrue(self.t._running)
+
+    def test_stop_unregisters_and_ends_the_announce_thread(self):
+        self.t.start()
+        self.stop()
+        (handler,) = self.Transport.register_announce_handler.call_args.args
+        self.Transport.deregister_announce_handler.assert_called_once_with(handler)
+        self.Transport.deregister_destination.assert_called_once_with(self.Destination.return_value)
+        self.assertFalse(self.t._running)
+        got = []
+        self.t.on_packet(got.append)
+        self.t._received(b"late", None)
+        self.assertEqual(got, [])                                # nothing is delivered after stop
+
+    def test_stop_before_start_is_harmless(self):
+        self.t.stop()
+        self.Transport.deregister_announce_handler.assert_not_called()
+
+    def test_a_failed_start_gives_back_panic_and_ctrl_c(self):
+        original_panic, original_int = rns.RNS.panic, self.signal.getsignal(self.signal.SIGINT)
+        inside = {}
+
+        def boom(**kw):
+            inside["panic"] = rns.RNS.panic
+            self.signal.signal(self.signal.SIGINT, self.signal.SIG_IGN)   # what RNS does to Ctrl+C
+            raise OSError("port in use")
+        self.Reticulum.side_effect = boom
+        with self.assertRaisesRegex(OSError, "port in use"):
+            self.t.start()
+        self.assertIs(inside["panic"], rns._refuse_to_exit)       # RNS could not os._exit while starting
+        self.assertIs(rns.RNS.panic, original_panic)
+        self.assertEqual(self.signal.getsignal(self.signal.SIGINT), original_int)
+        self.assertFalse(self.t._running)
+        self.Destination.assert_not_called()                      # nothing half-built
+
+    def test_ctrl_c_handler_is_restored_after_a_good_start_too(self):
+        original = self.signal.getsignal(self.signal.SIGINT)
+        self.Reticulum.side_effect = lambda **kw: self.signal.signal(self.signal.SIGINT, self.signal.SIG_IGN)
+        self.t.start()
+        self.addCleanup(self.stop)
+        self.assertEqual(self.signal.getsignal(self.signal.SIGINT), original)
+
+    def test_internet_mode_options_reach_the_generated_config(self):
+        t = rns.RnsTransport(identity.create_identity(None, path=Path(os.environ["GLADE_HOME"]) / "id2"),
+                             self.dir, node="n.example:4965", listen_port=5000, local=False,
+                             announce_interval=60, early_announces=(60,))
+        t.start()
+        self.addCleanup(t.stop)
+        text = (self.dir / "config").read_text()
+        self.assertIn("target_host = n.example", text)
+        self.assertIn("listen_port = 5000", text)
+        self.assertNotIn("AutoInterface", text)
+
+    def test_the_announce_handler_hands_over_the_ed25519_key(self):
+        key = pubkey()
+        seen = []
+        rns._Birdsong(seen.append).received_announce(b"hash", mock.Mock(sig_pub_bytes=key), b"")
+        self.assertEqual(seen, [key])
+
+    def test_a_failing_announce_does_not_end_the_loop(self):
+        self.t._inbox = mock.Mock()
+        self.t._inbox.announce.side_effect = RuntimeError("no interface")
+        self.t._early = [0.01, 0.01]
+        th = __import__("threading").Thread(target=self.t._announce_loop)
+        th.start()
+        import time
+        time.sleep(0.1)
+        self.t._stop.set()
+        th.join(2)
+        self.assertFalse(th.is_alive())
+        self.assertEqual(self.t._inbox.announce.call_count, 2)    # both tried despite the first failing
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -46,6 +46,8 @@ def first_run() -> None:
         try:
             warning = account.setup(username, pwd, repeat)
             break
+        except account.StorageError as e:
+            sys.exit(str(e))
         except ValueError as e:
             print(e)
     if warning:

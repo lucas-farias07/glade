@@ -15,6 +15,11 @@ SHORT_PASSPHRASE_WARNING = ("Short passphrase: protects against casual access, "
                             "not against someone who copies your file.")
 
 
+class StorageError(ValueError):
+    """The data folder cannot be written (no permission, a file in the way, disk full):
+    asking the user again cannot help, so the CLI stops instead of looping."""
+
+
 class LoginError(Exception):
     fatal = False   # True: asking for the passphrase again cannot help
 
@@ -51,8 +56,11 @@ def setup(username: str, pwd: str, repeat: str) -> str:
         if repeat != pwd:
             raise ValueError("They don't match, try again.")
         warning = SHORT_PASSPHRASE_WARNING if len(pwd) < SHORT_PASSPHRASE_LEN else ""
-    identity.create_identity(pwd)  # ValueError if shorter than the minimum
-    save_username(username)
+    try:
+        identity.create_identity(pwd)  # ValueError if shorter than the minimum
+        save_username(username)
+    except OSError as e:
+        raise StorageError(f"Cannot write in the data folder {KEY_PATH}: {e.strerror or e}.") from None
     return warning
 
 

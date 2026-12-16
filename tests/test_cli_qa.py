@@ -40,6 +40,17 @@ class CliQaTest(FreshHome):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("Traceback", r.stdout + r.stderr)
 
+    def test_first_run_in_a_folder_that_cannot_be_written_stops_with_one_message(self):
+        import os
+        os.chmod(account.KEY_PATH, 0o500)
+        self.addCleanup(os.chmod, account.KEY_PATH, 0o700)
+        if os.access(account.KEY_PATH, os.W_OK):
+            self.skipTest("running as a user that ignores folder modes")
+        r = cli("bob", "", "", "", "")              # more answers than needed: it must not ask again
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Cannot write in the data folder", r.stderr)
+        self.assertNotIn("Traceback", r.stdout + r.stderr)
+
     def test_a_message_store_that_cannot_be_opened_is_explained_not_a_traceback(self):
         account.setup("bob", "", "")
         (account.KEY_PATH / "glade.db").write_bytes(b"not a database " * 50)

@@ -56,6 +56,17 @@ class MarkupInTypedText(FreshHome, unittest.IsolatedAsyncioTestCase):
             self.assertTrue(account.has_identity())
             self.assertTrue(account.identity.needs_passphrase())
 
+    async def test_setup_in_a_folder_that_cannot_be_written_shows_the_reason(self):
+        import os
+        os.chmod(account.KEY_PATH, 0o500)
+        self.addCleanup(os.chmod, account.KEY_PATH, 0o700)
+        if os.access(account.KEY_PATH, os.W_OK):
+            self.skipTest("running as a user that ignores folder modes")
+        app = GladeApp()
+        async with app.run_test(size=SIZE) as pilot:
+            await press(pilot, "#create")
+            self.assertIn("Cannot write in the data folder", label(app.screen))
+
     async def test_enter_in_an_empty_passphrase_box_chooses_no_passphrase(self):
         app = GladeApp()
         async with app.run_test(size=SIZE) as pilot:

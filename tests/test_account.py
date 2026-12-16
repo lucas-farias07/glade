@@ -40,6 +40,15 @@ class SetupAndLoginTest(FreshHome):
         with self.assertRaises(account.DamagedIdentity):
             account.login("")
 
+    def test_setup_in_a_folder_that_cannot_be_written_is_a_clear_error(self):
+        os.chmod(account.KEY_PATH, 0o500)
+        self.addCleanup(os.chmod, account.KEY_PATH, 0o700)
+        if os.access(account.KEY_PATH, os.W_OK):
+            self.skipTest("running as a user that ignores folder modes")
+        with self.assertRaisesRegex(account.StorageError, "Cannot write in the data folder"):
+            account.setup("bob", "", "")
+        self.assertFalse(account.has_identity())
+
     def test_needs_passphrase_says_what_login_will_ask_for(self):
         account.setup("bob", "", "")
         self.assertIs(identity.needs_passphrase(), False)

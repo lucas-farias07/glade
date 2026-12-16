@@ -135,6 +135,19 @@ class LiveTest(unittest.TestCase):
         b = Node(self, {"local": False, "node": f"127.0.0.1:{port}"})
         self.both_ways(a, b, settle=4.0)
 
+    def test_the_real_tui_starts_rns_on_the_main_thread_and_stops_it(self):
+        home = tempfile.mkdtemp(prefix="glade-live-tui-")
+        r = subprocess.run([sys.executable, str(ROOT / "tests" / "live_tui.py"), str(free_port())],
+                           cwd=ROOT, capture_output=True, text=True, timeout=60,
+                           env={**os.environ, "GLADE_HOME": home})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        seen = dict(l.split(": ", 1) for l in r.stdout.splitlines() if ": " in l)
+        self.assertEqual(seen["screen"], "MenuScreen")      # login went through
+        self.assertEqual(seen["problems"], "[]")
+        self.assertEqual(seen["thread"], "MainThread")
+        self.assertEqual(seen["interfaces"], "['TCPServerInterface']")
+        self.assertEqual(seen["running after exit"], "False")
+
     def test_a_port_already_in_use_is_reported_and_does_not_kill_the_app(self):
         with socket.socket() as busy:
             busy.bind(("0.0.0.0", 0))

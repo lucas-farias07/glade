@@ -92,16 +92,16 @@ class TuiContactsTest(FreshHome, unittest.IsolatedAsyncioTestCase):
             await pilot.pause()
             self.assertIsInstance(app.screen, MenuScreen)
 
-    async def test_the_added_toast_treats_a_broken_nickname_as_plain_text(self):
+    async def test_the_added_toast_shows_the_nickname_as_plain_text(self):
         app = self.app()
         async with app.run_test(size=SIZE) as pilot:
-            for nick, markup in (("[red]x[/red]", True), ("[/oops", False)):
+            for nick in ("[red]x[/red]", "[@click=app.quit]x[/]", "[/oops"):   # a toast must never run a nickname's actions
                 add = await self.open_add(pilot)
                 add.query_one("#key", Input).value = pubkey().hex()
                 add.query_one("#nick", Input).value = nick
                 with mock.patch.object(app, "notify") as notify:
                     await press(pilot, "#add")
-                self.assertEqual(notify.call_args.kwargs["markup"], markup, nick)
+                self.assertFalse(notify.call_args.kwargs["markup"], nick)
                 self.assertEqual(notify.call_args[0][0], f"Added {nick}")
 
 

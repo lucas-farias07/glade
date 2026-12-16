@@ -80,6 +80,19 @@ Internet mode (6b) is part of M1 but is only **proven on localhost** (two proces
 
 Risk to check first: the RNS payload limit. A packet carries 146 bytes of overhead (header, nonce, Box tag and signature), so the usable text per packet may be near 230 bytes. Decide early between a hard text limit and fragmentation.
 
+## M1.2. Verification: proofs, tests, QA (after M1, before M1.5)
+
+Two threads, one after the other.
+
+1. **Proofs and tests** (Claude thread):
+   - **Goal: find bugs in the implementation**, not to produce proofs for their own sake. Use Lean 4 on a small model of the core logic: the packet ID ignores `hops`, the ID ignores received time, dedup delivers a message at most once, and the retry state machine never goes backwards from `SENT`. Python cannot be proven directly, so tie the model to the code: write each Lean model from the Python source line by line, and add conformance tests that run the same cases through both (property-style tests in Python that mirror each theorem). A theorem that fails to prove, or a test that disagrees, is a bug report: list it, then fix it with a test. Say clearly which function each theorem covers and what is not covered. Keep it lean: only the small core, no big framework.
+   - Unit tests for every module that lacks them.
+   - **Improvement review of the whole code base:** while reading the code for the proofs and tests, also look for improvements (duplication, unclear names, dead code, missing error handling, fragile threading, wrong layer, simpler designs, performance, anything that will hurt in M2 to M6). Write them in `docs/improvements-m1.md`, ranked, each with file, problem, suggested fix and effort. Apply only small, safe fixes with tests, in their own commits. Bigger ones are left for the user to choose.
+   - A **commit suite**: a fast set of tests that must always pass before check-in, run by `scripts/check.sh` and by an installable git `pre-commit` hook. Slow or network tests stay out of it.
+2. **QA** (Claude thread): exploratory QA of the TUI and CLI. Bad input, wrong passphrase, offline and online switching, duplicate and forged packets, a long message, a killed process in the middle of a send, a corrupted store. It files what it finds in `docs/qa-m1.md` and fixes small bugs with tests. It also adds any further improvement it notices to `docs/improvements-m1.md`.
+
+Done when: the proofs check, the commit suite runs in a few seconds and passes, and the QA report has no open high-severity item.
+
 ## M1.5. Security checkpoint (before M2)
 
 Agreed with the user: stop after M1 and go through the security points together, with Claude, before starting M2. Nothing here is built until each point is decided.
@@ -90,7 +103,7 @@ Because the user ID *is* the key, a key can never "change" silently: a new key i
 - [ ] **SSH-key note:** the identity file stays permanent and keeps the OpenSSH format. Only add a warning in the docs and UI: if you also publish this public key as an SSH key (GitHub, `authorized_keys`), your Glade ID becomes linkable to that account.
 - [ ] **Forward secrecy:** decided to leave out for now and document as a known limit (recorded packets can be read by someone who later gets the key file). Real forward secrecy needs ratchets or prekeys, which is heavy for offline, one-way messaging.
 - [ ] **Replay:** reject packets whose sent time is too far in the past or future, and keep seen IDs at least as long as that window. To discuss.
-- [ ] **Local storage encryption:** to discuss (see the note in the chat history: derive a separate subkey from the identity seed, encrypt message text and the contacts file, only useful when the user has a passphrase).
+- [ ] **Local storage encryption: decided, field-level.** Derive a separate storage key from the identity seed with HKDF (own label, never the signing key). Encrypt the message text and the contacts file with an AEAD (PyNaCl SecretBox). Times, IDs and counts stay readable. It only protects when the user has a passphrase. Put the derivation in the M3 spec so Kotlin does the same.
 - [ ] **Internet mode** stays off by default and the UI says it uses a relay (already part of M1).
 
 Done when: each point above is marked decided, built or consciously dropped.

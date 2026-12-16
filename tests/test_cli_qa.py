@@ -1,6 +1,12 @@
 """Regressions found by QA (docs/qa-m1.md) for run.py, through a pipe like a real session."""
-from glade._mycel import account, contacts
-from tests import FreshHome
+import contextlib
+import io
+from unittest import mock
+
+import run
+from glade._mycel import account, contacts, payload
+from glade.river.transport import Transport
+from tests import FreshHome, pubkey
 from tests.test_cli import cli
 
 
@@ -40,3 +46,37 @@ class CliQaTest(FreshHome):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("Cannot open the message store", r.stdout)
         self.assertNotIn("Traceback", r.stdout + r.stderr)
+
+    def test_a_link_nickname_with_control_characters_is_not_sent_raw_to_the_terminal(self):
+        account.setup("bob", "", "")
+        link = f"glade:1:{pubkey().hex()}?n=%1b%5b2Jx%07"
+        r = cli("", "1", link, "", "4")             # nickname taken from the link
+        self.assertNotIn("\x1b", r.stdout)
+        self.assertNotIn("\x07", r.stdout)
+        self.assertIn("Added ?[2Jx?", r.stdout)
+
+
+class StartFailureTest(FreshHome):
+    def test_a_network_that_cannot_start_prints_one_line_not_a_traceback(self):
+        class Broken(Transport):
+            max_packet = 383
+
+            def start(self):
+                raise OSError("port in use")
+
+            def stop(self):
+                pass
+
+            def send(self, *a, **k):
+                pass
+        account.setup("bob", "", "")
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("builtins.input", side_effect=["", EOFError]), \
+                mock.patch.object(run, "secret", lambda p: ""), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                run.run(lambda ident: [Broken()])
+            except EOFError:
+                pass
+        self.assertIn("Broken could not start: port in use", out.getvalue())
+        self.assertEqual(err.getvalue(), "")        # no traceback on stderr

@@ -77,9 +77,9 @@ def add_friend() -> None:
     except ValueError as e:
         print(e)
         return
-    nickname = input(f"Nickname{f' [{hint}]' if hint else ''}-> ")
+    nickname = input(f"Nickname{f' [{printable(hint)}]' if hint else ''}-> ")
     try:
-        print(f"Added {account.add_friend(text, nickname)}")
+        print(f"Added {printable(account.add_friend(text, nickname))}")
     except ValueError as e:
         print(e)
 

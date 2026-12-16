@@ -435,3 +435,42 @@ class NoAnswerTest(FreshHome):
 def KEY_PATH_DB(name):
     from glade.config import KEY_PATH
     return KEY_PATH / f"{name}.db"
+
+
+class TransportMisbehaviourTest(FreshHome):
+    """The contract says `send` never raises; if one does anyway, send() still works."""
+
+    def test_a_transport_that_raises_does_not_break_send_or_the_others(self):
+        ident, _ = make_user("raiser")
+        _, peer = make_user("raiser-peer")
+        bad, good = SilentTransport(), SilentTransport()
+
+        def boom(*a, **k):
+            raise RuntimeError("radio on fire")
+        bad.send = boom
+        f = Forager(ident, "raiser", [bad, good], Store(KEY_PATH_DB("raiser")), tick_every=None)
+        self.addCleanup(f.store.close)
+        f.start()
+        with self.assertLogs("glade.forest.forager", "ERROR"):
+            b = f.send(peer, "hi")
+        self.assertEqual(len(good.calls), 1)               # the other network still got it
+        self.assertEqual(f.store.get(b.id).state, S.PENDING)   # and the message is kept to retry
+
+
+class StopTest(FreshHome):
+    def test_stop_waits_for_the_retry_thread_to_end(self):
+        ident, _ = make_user("stopper")
+        f = Forager(ident, "stopper", [SilentTransport()], Store(KEY_PATH_DB("stopper")), tick_every=0.01)
+        self.addCleanup(f.store.close)
+        f.start()
+        thread = f._thread
+        self.assertTrue(thread.is_alive())
+        f.stop()
+        self.assertFalse(thread.is_alive())
+        self.assertIsNone(f._thread)
+
+    def test_stop_without_start_is_fine(self):
+        ident, _ = make_user("stopper2")
+        f = Forager(ident, "stopper2", [SilentTransport()], Store(KEY_PATH_DB("stopper2")), tick_every=None)
+        self.addCleanup(f.store.close)
+        f.stop()

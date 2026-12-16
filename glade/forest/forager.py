@@ -59,6 +59,7 @@ class Forager:
         self._listeners: list[Listener] = []
         self._stop = threading.Event()
         self._started = False
+        self._thread: threading.Thread | None = None
         self.problems: list[str] = []   # transports that failed to start, for the UI
 
     # --- lifecycle
@@ -80,7 +81,8 @@ class Forager:
                 self.problems.append(f"{type(t).__name__} could not start: {e}")
                 self.transports.remove(t)
         if self._tick_every:
-            threading.Thread(target=self._ticker, daemon=True, name="glade-retry").start()
+            self._thread = threading.Thread(target=self._ticker, daemon=True, name="glade-retry")
+            self._thread.start()
         self.tick()
 
     def stop(self) -> None:
@@ -88,6 +90,9 @@ class Forager:
         self._started = False
         for t in self.transports:
             t.stop()
+        if self._thread and self._thread is not threading.current_thread():
+            self._thread.join(timeout=2)   # a tick must not run against a closed store
+        self._thread = None
 
     def _ticker(self) -> None:
         while not self._stop.wait(self._tick_every):
@@ -147,7 +152,10 @@ class Forager:
             return
         self.store.start_attempt(id, datetime.fromtimestamp(self._clock()))
         for t in self.transports:
-            t.send(raw, to, lambda ok, id=id: self._result(id, ok))
+            try:
+                t.send(raw, to, lambda ok, id=id: self._result(id, ok))
+            except Exception:   # the contract says send never raises; a bad transport must not break the others or the caller
+                log.exception("transport %s failed to send", type(t).__name__)
 
     def _result(self, id: bytes, ok: bool) -> None:
         now = datetime.fromtimestamp(self._clock())

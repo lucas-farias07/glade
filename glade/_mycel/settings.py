@@ -1,9 +1,10 @@
 """App settings in one small file, `settings.json` in the data folder (mode 0600).
 
-    {"rns": true, "node": "", "listen": false, "listen_port": 4965}
+    {"rns": true, "local": true, "node": "", "listen": false, "listen_port": 4965}
 
 `rns`: false = RNS is never started and messages stay pending; true = RNS runs with the
-local network only (docs/04-networks-and-relaying.md).
+local network only (docs/04-networks-and-relaying.md). `local`: false drops the local
+network interface too (no TUI/CLI control; for tests and internet-only setups).
 Internet mode, off by default (docs/08-internet-mode.md), only matters when `rns` is true:
 `node` = "host:port" of a shared Reticulum node to connect to (empty = none),
 `listen` = also accept connections from friends on TCP port `listen_port`.
@@ -20,7 +21,7 @@ from glade.config import KEY_PATH
 
 SETTINGS_FILE = KEY_PATH / "settings.json"
 DEFAULT_PORT = 4965   # Reticulum's usual TCP port for shared nodes
-DEFAULTS = {"rns": True, "node": "", "listen": False, "listen_port": DEFAULT_PORT}
+DEFAULTS = {"rns": True, "local": True, "node": "", "listen": False, "listen_port": DEFAULT_PORT}
 _HOST = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$")
 
 

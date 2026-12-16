@@ -9,7 +9,7 @@ from tests import FreshHome
 
 class SettingsTest(FreshHome):
     def test_default_is_rns_on_and_nothing_is_written(self):
-        self.assertEqual(settings.load(), {"rns": True, "node": "", "listen": False, "listen_port": 4965})
+        self.assertEqual(settings.load(), settings.DEFAULTS)
         self.assertTrue(settings.rns_enabled())
         self.assertFalse(settings.SETTINGS_FILE.exists())
 

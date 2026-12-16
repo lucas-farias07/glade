@@ -13,7 +13,8 @@ def default_transports(identity) -> list[Transport]:
     from glade.river.rns import RnsTransport
     cfg = settings.load()
     return [RnsTransport(identity, RNS_DIR, node=cfg["node"],
-                         listen_port=cfg["listen_port"] if cfg["listen"] else 0)]
+                         listen_port=cfg["listen_port"] if cfg["listen"] else 0,
+                         local=cfg["local"])]
 
 
 RELAY_WARNING = ("Internet mode uses a relay node. The node can see which keys talk to which "

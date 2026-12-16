@@ -80,7 +80,8 @@ class ConfigTest(FreshHome):
         text, ifaces = self.conf(node="a.example:4965")
         self.assertEqual(set(ifaces), {"Local network", "Internet node"})
         self.assertEqual(dict(ifaces["Internet node"]),
-                         {"type": "TCPClientInterface", "target_host": "a.example", "target_port": "4965"})
+                         {"type": "TCPClientInterface", "enabled": "yes",
+                          "target_host": "a.example", "target_port": "4965"})
 
     def test_ipv6_node_loses_its_brackets(self):
         _, ifaces = self.conf(node="[::1]:4965")
@@ -89,7 +90,8 @@ class ConfigTest(FreshHome):
     def test_hosting_is_a_tcp_server_and_both_can_be_on(self):
         _, ifaces = self.conf(listen_port=5000)
         self.assertEqual(dict(ifaces["Hosted node"]),
-                         {"type": "TCPServerInterface", "listen_ip": "0.0.0.0", "listen_port": "5000"})
+                         {"type": "TCPServerInterface", "enabled": "yes",
+                          "listen_ip": "0.0.0.0", "listen_port": "5000"})
         _, ifaces = self.conf(node="a.example:1", listen_port=5000)
         self.assertEqual(set(ifaces), {"Local network", "Internet node", "Hosted node"})
 
@@ -102,6 +104,16 @@ class ConfigTest(FreshHome):
     def test_config_parses_with_rns_own_parser(self):
         _, ifaces = self.conf(node="a.example:4965")
         self.assertEqual(ifaces["Internet node"]["target_port"], "4965")
+
+    def test_every_interface_is_enabled(self):
+        # RNS silently skips an interface without this, which the first live run showed
+        _, ifaces = self.conf(node="a.example:4965", listen_port=5000)
+        for name in ifaces:
+            self.assertTrue(ifaces[name].as_bool("enabled"), name)
+
+    def test_local_network_can_be_left_out(self):
+        _, ifaces = self.conf(node="a.example:4965", local=False)
+        self.assertEqual(set(ifaces), {"Internet node"})
 
 
 class SendTest(FreshHome):

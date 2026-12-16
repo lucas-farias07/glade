@@ -2,7 +2,7 @@
 import asyncio
 import unittest
 
-from textual.widgets import Input, Label
+from textual.widgets import Button, Input, Label
 
 from glade._mycel import account, contacts
 from glade.ui import GladeApp
@@ -39,6 +39,22 @@ class MarkupInTypedText(FreshHome, unittest.IsolatedAsyncioTestCase):
             add.query_one("#key", Input).value = "glade:[/]:00"
             await press(pilot, "#add")
             self.assertIn("'[/]'", label(add))
+
+    async def test_a_damaged_identity_file_is_explained_and_login_stops(self):
+        account.setup("bob", "", "")
+        account.identity.IDENTITY_FILE.write_bytes(b"")
+        app = GladeApp()
+        async with app.run_test(size=SIZE) as pilot:
+            await log_in(pilot)
+            self.assertIsInstance(app.screen, LoginScreen)
+            self.assertIn("damaged", label(app.screen))
+            self.assertTrue(app.screen.query_one("#login", Button).disabled)
+
+    async def test_the_login_says_when_no_passphrase_is_set(self):
+        account.setup("bob", "", "")
+        app = GladeApp()
+        async with app.run_test(size=SIZE):
+            self.assertIn("none set", app.screen.query_one("#pwd", Input).placeholder)
 
     async def test_a_damaged_contacts_file_is_explained_on_the_contact_screens_not_a_crash(self):
         account.setup("bob", "", "")

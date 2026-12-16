@@ -13,3 +13,22 @@ class CliQaTest(FreshHome):
         self.assertNotIn("Traceback", r.stdout + r.stderr)
         self.assertIn("contacts file is damaged", r.stdout)
         self.assertEqual(contacts.CONTACT_FILE.read_text(), "{broken")
+
+    def test_a_damaged_identity_file_ends_the_login_instead_of_asking_for_ever(self):
+        account.setup("bob", "", "")
+        account.identity.IDENTITY_FILE.write_bytes(b"")
+        r = cli("", "", "", "")                     # four empty answers would loop 4 times before
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.count("damaged"), 1)
+        self.assertNotIn("Traceback", r.stdout + r.stderr)
+
+    def test_the_login_prompt_says_when_no_passphrase_is_set(self):
+        account.setup("bob", "", "")
+        self.assertIn("no passphrase set", cli("", "4").stdout)
+
+    def test_a_profile_with_a_username_that_is_not_text_does_not_crash(self):
+        account.setup("bob", "", "")
+        account.PROFILE.write_text('{"username": {"a": 1}}')
+        r = cli("", "4")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("Traceback", r.stdout + r.stderr)

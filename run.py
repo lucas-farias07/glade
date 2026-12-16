@@ -2,6 +2,7 @@ import sys
 from getpass import getpass
 
 from glade._mycel import account, contacts, payload, qr, settings
+from glade._mycel import identity as ids
 from glade._mycel.identity import fingerprint, user_id
 from glade.core.text import printable
 from glade.forest import network, view
@@ -50,12 +51,15 @@ def first_run() -> None:
 
 
 def log_in(username: str):
-    print(f"<logging in as {username}>")
+    print(f"<logging in as {printable(username)}>")
+    hint = " (no passphrase set: just press Enter)" if ids.needs_passphrase() is False else ""
     while True:
         try:
-            return account.login(secret("pwd-> "))
+            return account.login(secret(f"pwd{hint}-> "))
         except account.LoginError as e:
             print(e)
+            if e.fatal:
+                return None
 
 
 def show_key(identity, username: str) -> None:
@@ -181,6 +185,8 @@ def run(transports=None) -> None:
 
     username = account.read_username()
     identity = log_in(username)
+    if identity is None:
+        return
     forager = Forager(identity, username, (transports or network.default_transports)(identity))
     now_chatting = {"key": None}
 

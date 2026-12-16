@@ -70,10 +70,32 @@ def create_identity(pwd, path=IDENTITY_FILE):
     return _identity(key)
 
 
+def is_key_file(path=IDENTITY_FILE) -> bool:
+    """Does the file at least look like an OpenSSH private key? A wrong passphrase and a
+    damaged file raise the same errors when loading; this tells them apart."""
+    try:
+        return path.read_bytes().lstrip().startswith(b"-----BEGIN OPENSSH PRIVATE KEY-----")
+    except OSError:
+        return False
+
+
+def needs_passphrase(path=IDENTITY_FILE) -> bool | None:
+    """True if the key is passphrase protected, False if not, None if it cannot be told."""
+    try:
+        load_ssh_private_key(path.read_bytes(), password=None)
+        return False
+    except TypeError:
+        return True
+    except (ValueError, OSError):
+        return None
+
+
 def load_identity(pwd=None, path=IDENTITY_FILE):
     """Raises ValueError (wrong passphrase) or TypeError (passphrase given for an
     unencrypted key, or missing for an encrypted one)."""
     key = load_ssh_private_key(path.read_bytes(),
                                password=pwd.encode() if pwd else None)
+    if path.stat().st_mode & 0o077:   # a private key must not be readable by others: tighten it, like ssh insists
+        os.chmod(path, 0o600)
 
     return _identity(key)

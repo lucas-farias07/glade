@@ -3,7 +3,7 @@ from textual.containers import Vertical
 from textual.screen import Screen
 from textual.widgets import Button, Input, Label, Static
 
-from glade._mycel import account
+from glade._mycel import account, identity
 from glade.forest.forager import Forager
 from glade.ui.constants import BANNER
 from glade.ui.nickname import plain
@@ -16,7 +16,8 @@ class LoginScreen(Screen):
         with Vertical(classes="box"):
             yield Static(BANNER, classes="banner")
             yield Label(plain(f"<logging in as {username}>"))
-            yield Input(placeholder="password", password=True, id="pwd")
+            yield Input(placeholder="password (none set: leave empty)" if identity.needs_passphrase() is False
+                        else "password", password=True, id="pwd")
             yield Label("", id="msg")
             yield Button("Log in", variant="primary", id="login")
 
@@ -36,14 +37,14 @@ class LoginScreen(Screen):
     def do_login(self, pwd: str) -> None:
         try:
             identity = account.login(pwd)
-        except account.LoginError:
-            self.failed()
+        except account.LoginError as e:
+            self.failed(e)
             return
         self.succeeded(self.app.start_forager(identity, self.username))
 
-    def failed(self) -> None:
-        self.query_one("#msg", Label).update("Password incorrect or error in decrypting.")
-        self.query_one("#login", Button).disabled = False
+    def failed(self, error: account.LoginError) -> None:
+        self.query_one("#msg", Label).update(plain(str(error)))
+        self.query_one("#login", Button).disabled = error.fatal   # a damaged file: retrying cannot help
         self.query_one("#pwd", Input).value = ""
         self.query_one("#pwd", Input).focus()
 

@@ -24,6 +24,43 @@ class SetupAndLoginTest(FreshHome):
             with self.assertRaises(account.LoginError, msg=repr(bad)):
                 account.login(bad)
 
+    def test_a_damaged_identity_file_is_told_apart_from_a_wrong_passphrase(self):
+        account.setup("bob", "long enough", "long enough")
+        with self.assertRaises(account.LoginError) as wrong:
+            account.login("nope")
+        self.assertFalse(wrong.exception.fatal)             # asking again can help
+        for damage in (b"", b"garbage" * 40, b"-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n"[:20]):
+            identity.IDENTITY_FILE.write_bytes(damage)
+            with self.assertRaises(account.DamagedIdentity, msg=damage[:10]) as e:
+                account.login("long enough")
+            self.assertTrue(e.exception.fatal)
+            self.assertIn("damaged", str(e.exception))
+        identity.IDENTITY_FILE.unlink()
+        identity.IDENTITY_FILE.mkdir()                      # not even a file
+        with self.assertRaises(account.DamagedIdentity):
+            account.login("")
+
+    def test_needs_passphrase_says_what_login_will_ask_for(self):
+        account.setup("bob", "", "")
+        self.assertIs(identity.needs_passphrase(), False)
+        identity.IDENTITY_FILE.unlink()
+        account.setup("bob", "long enough", "long enough")
+        self.assertIs(identity.needs_passphrase(), True)
+        identity.IDENTITY_FILE.write_bytes(b"junk")
+        self.assertIsNone(identity.needs_passphrase())
+
+    def test_login_tightens_a_loose_identity_file_mode(self):
+        account.setup("bob", "", "")
+        os.chmod(identity.IDENTITY_FILE, 0o644)
+        account.login("")
+        self.assertEqual(os.stat(identity.IDENTITY_FILE).st_mode & 0o777, 0o600)
+
+    def test_a_username_that_is_not_text_falls_back_to_the_device_name(self):
+        account.setup("bob", "", "")
+        for bad in ({"a": 1}, 5, None, ["x"], "   ", ""):
+            account.PROFILE.write_text(json.dumps({"username": bad}))
+            self.assertEqual(account.read_username(), getuser(), repr(bad))
+
     def test_passphrase_given_for_unencrypted_key_is_a_login_error_not_a_crash(self):
         account.setup("bob", "", "")
         with self.assertRaises(account.LoginError):  # cryptography raises TypeError here

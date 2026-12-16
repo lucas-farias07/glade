@@ -16,7 +16,11 @@ SHORT_PASSPHRASE_WARNING = ("Short passphrase: protects against casual access, "
 
 
 class LoginError(Exception):
-    pass
+    fatal = False   # True: asking for the passphrase again cannot help
+
+
+class DamagedIdentity(LoginError):
+    fatal = True
 
 
 def has_identity() -> bool:
@@ -26,9 +30,10 @@ def has_identity() -> bool:
 def read_username() -> str:
     """The saved username, or the device name if profile.json is missing or unreadable."""
     try:
-        return json.loads(PROFILE.read_text())["username"]
+        name = json.loads(PROFILE.read_text())["username"]
     except (OSError, ValueError, KeyError, TypeError):
         return getuser()
+    return name if isinstance(name, str) and name.strip() else getuser()
 
 
 def save_username(username: str) -> str:
@@ -55,7 +60,15 @@ def login(pwd: str):
     """Return the RNS identity. Raises LoginError on a wrong or missing passphrase."""
     try:
         return identity.load_identity(pwd or None)
+    except OSError as e:
+        raise DamagedIdentity(f"Cannot read the identity file {identity.IDENTITY_FILE}: "
+                              f"{e.strerror or e}.") from None
     except (ValueError, TypeError):  # wrong passphrase / passphrase given but key not encrypted
+        if not identity.is_key_file():
+            raise DamagedIdentity(f"The identity file is damaged or is not a Glade key: "
+                                  f"{identity.IDENTITY_FILE}. Restore it from a backup. If you "
+                                  f"move it away, a new identity is made and friends will not "
+                                  f"know you.") from None
         raise LoginError("Password incorrect or error in decrypting.") from None
 
 

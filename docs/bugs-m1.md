@@ -23,7 +23,7 @@ Nothing found is high. Status says what was done.
   it cannot happen today. But the guard is one `!= SENT` away from the rule "RECEIVED is terminal":
   `start_attempt(id_of_a_received_basket)` made it PENDING, and `mark_sent` made it SENT.
 - **Reproduce:** store a RECEIVED basket, call `store.start_attempt(id, now)`: state is PENDING.
-- **Status:** open, fix follows: both statements now only touch PENDING and TO_RETRY rows.
+- **Status:** fixed in "Only let the store change baskets that are still to deliver": both statements now only touch PENDING and TO_RETRY rows.
 
 ## 3. A basket that used all 8 attempts with no answer never shows as failed (low now, medium for BLE and LoRa)
 

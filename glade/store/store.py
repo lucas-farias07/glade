@@ -92,17 +92,21 @@ class Store:
              ms(b.received_at), ms(b.delivered_at), b.attempt, ms(b.last_attempt_at)))
 
     def start_attempt(self, id: bytes, now: datetime) -> None:
+        """One more attempt. Only touches a basket still to deliver (PENDING or TO_RETRY):
+        SENT stays SENT and RECEIVED stays RECEIVED."""
         with self._lock, self._db:
             self._db.execute("UPDATE baskets SET attempt = attempt + 1, last_attempt_ms = ?, "
-                             "state = ? WHERE id = ? AND state != ?",
-                             (ms(now), BasketState.PENDING.value, id, BasketState.SENT.value))
+                             "state = ? WHERE id = ? AND state IN (?, ?)",
+                             (ms(now), BasketState.PENDING.value, id,
+                              BasketState.PENDING.value, BasketState.TO_RETRY.value))
 
     def mark_sent(self, id: bytes, now: datetime) -> bool:
         """Acked. False if it was already marked (a second ack changes nothing)."""
         with self._lock, self._db:
             cur = self._db.execute("UPDATE baskets SET state = ?, delivered_ms = ? "
-                                   "WHERE id = ? AND state != ?",
-                                   (BasketState.SENT.value, ms(now), id, BasketState.SENT.value))
+                                   "WHERE id = ? AND state IN (?, ?)",
+                                   (BasketState.SENT.value, ms(now), id,
+                                    BasketState.PENDING.value, BasketState.TO_RETRY.value))
             self._db.execute("DELETE FROM outbox WHERE id = ?", (id,))
             return cur.rowcount == 1
 

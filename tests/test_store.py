@@ -76,6 +76,18 @@ class StoreTest(FreshHome):
         got = self.s.get(b.id)
         self.assertEqual((got.state, got.attempt), (BasketState.SENT, 0))
 
+    def test_received_stays_received(self):
+        # regression, docs/bugs-m1.md bug 2: start_attempt and mark_sent used to change it
+        b = basket(frm=BOB, to=ME, state=BasketState.RECEIVED, received_at=T0)
+        self.s.add_incoming(b, T0)
+        self.s.start_attempt(b.id, T0)
+        self.assertFalse(self.s.mark_sent(b.id, T0))
+        self.assertFalse(self.s.mark_failed(b.id))
+        self.s.reset_attempts()
+        got = self.s.get(b.id)
+        self.assertEqual((got.state, got.attempt, got.delivered_at, got.last_attempt_at),
+                         (BasketState.RECEIVED, 0, None, None))
+
     def test_incoming_is_stored_once(self):
         b = basket(frm=BOB, to=ME, state=BasketState.RECEIVED, received_at=T0)
         self.assertFalse(self.s.is_seen(b.id))

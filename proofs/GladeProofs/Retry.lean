@@ -27,16 +27,25 @@ structure B where
 /-- forager.py:21 -/
 def MAX_ATTEMPTS : Nat := 8
 
-/-- store.py:94-98 `start_attempt`:
-`UPDATE ... SET attempt = attempt + 1, state = PENDING WHERE id = ? AND state != SENT`. -/
+/-- store.py `start_attempt`:
+`UPDATE ... SET attempt = attempt + 1, state = PENDING WHERE id = ? AND state IN (PENDING, TO_RETRY)`. -/
 def startAttempt (b : B) : B :=
-  if b.st = .sent then b else { b with attempt := b.attempt + 1, st := .pending }
+  match b.st with
+  | .pending | .toRetry => { b with attempt := b.attempt + 1, st := .pending }
+  | .sent | .received => b
 
-/-- store.py:100-107 `mark_sent`: `UPDATE ... SET state = SENT WHERE id = ? AND state != SENT`,
+/-- store.py `mark_sent`: `UPDATE ... SET state = SENT WHERE id = ? AND state IN (PENDING, TO_RETRY)`,
 then `DELETE FROM outbox` (always runs). -/
 def markSent (b : B) : B :=
-  if b.st = .sent then { b with inOutbox := false }
-  else { b with st := .sent, inOutbox := false }
+  match b.st with
+  | .pending | .toRetry => { b with st := .sent, inOutbox := false }
+  | .sent | .received => { b with inOutbox := false }
+
+/-- The versions before the fix of bug 2 (`WHERE ... state != SENT`), kept to document it. -/
+def startAttemptOld (b : B) : B :=
+  if b.st = .sent then b else { b with attempt := b.attempt + 1, st := .pending }
+def markSentOld (b : B) : B :=
+  if b.st = .sent then { b with inOutbox := false } else { b with st := .sent, inOutbox := false }
 
 /-- store.py:109-114 `mark_failed`: `... SET state = TO_RETRY WHERE id = ? AND state = PENDING`. -/
 def markFailed (b : B) : B :=
@@ -89,7 +98,8 @@ def fresh (peer : Nat) : B := { st := .pending, attempt := 0, inOutbox := true, 
 
 /-! ## SENT never goes back -/
 
-theorem startAttempt_sent (b : B) (h : b.st = .sent) : startAttempt b = b := by simp [startAttempt, h]
+theorem startAttempt_sent (b : B) (h : b.st = .sent) : startAttempt b = b := by
+  simp [startAttempt, h]
 theorem markFailed_sent (b : B) (h : b.st = .sent) : markFailed b = b := by simp [markFailed, h]
 theorem resetAttempts_keeps_state (w : Option Nat) (b : B) : (resetAttempts w b).st = b.st := by
   unfold resetAttempts; split <;> rfl
@@ -110,16 +120,26 @@ theorem sent_is_never_pending_or_to_retry (b : B) (evs : List Ev) (h : b.st = .s
     (run b evs).st ≠ .pending ∧ (run b evs).st ≠ .toRetry := by
   rw [sent_absorbing b evs h]; simp
 
-/-! ## FINDING: RECEIVED is not terminal in the store (docs/bugs-m1.md, bug 2) -/
+/-! ## RECEIVED is terminal (bug 2, docs/bugs-m1.md, fixed) -/
 
-/-- `start_attempt` on the id of a RECEIVED basket turns it into PENDING (the SQL only
-protects SENT). -/
-theorem received_becomes_pending (b : B) (h : b.st = .received) :
-    (startAttempt b).st = .pending := by simp [startAttempt, h]
+/-- One event never takes a RECEIVED basket out of RECEIVED. -/
+theorem received_stays_received (b : B) (e : Ev) (h : b.st = .received) : (step b e).st = .received := by
+  cases e <;>
+    simp only [step, attemptOp, startAttempt, resetAttempts, markSent, markFailed] <;>
+    (repeat' split) <;> simp_all
 
-/-- `mark_sent` on the id of a RECEIVED basket turns it into SENT. -/
-theorem received_becomes_sent (b : B) (h : b.st = .received) : (markSent b).st = .sent := by
-  simp [markSent, h]
+theorem received_terminal (b : B) (evs : List Ev) (h : b.st = .received) : (run b evs).st = .received := by
+  induction evs generalizing b with
+  | nil => exact h
+  | cons e es ih => exact ih _ (received_stays_received b e h)
+
+/-- Before the fix, `start_attempt` on a RECEIVED basket made it PENDING ... -/
+theorem old_received_becomes_pending (b : B) (h : b.st = .received) :
+    (startAttemptOld b).st = .pending := by simp [startAttemptOld, h]
+
+/-- ... and `mark_sent` made it SENT. -/
+theorem old_received_becomes_sent (b : B) (h : b.st = .received) : (markSentOld b).st = .sent := by
+  simp [markSentOld, h]
 
 /-! ## attempts are bounded between two resets -/
 

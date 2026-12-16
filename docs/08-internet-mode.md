@@ -33,6 +33,12 @@ Needs a machine the other person can reach on a TCP port (see "Reachability" bel
 
 Only two people can use this directly. The hosting Glade does **not** forward traffic between two other clients (relaying is M2), so with three or more people use option B.
 
+Hosting opens the TCP port on all of this computer's network addresses, to anyone who can reach it (the app does not warn about that when you switch it on). Anyone who connects sees only encrypted packets, but they can fill the node with traffic. Turn hosting off when you are done.
+
+**Trying it on one computer** (two data folders, two terminals): both Glades also start the local-network interface, and the second one cannot bind its port, so RNS fails to start in it and the TCP interface with it ("RnsTransport could not start"). For this test only, put `"local": false` in `settings.json` of **both** data folders (no screen sets it). On two real machines nothing needs changing.
+
+**There is no "connected" indicator.** Neither screen says whether the node is reachable: they only show what is set. If nothing arrives, read `<data folder>/reticulum/logfile` (see "If it does not connect").
+
 ## Option B: a small shared node with `rnsd`
 
 For a spare machine or a VPS that everyone can reach. `rnsd` comes with the `rns` package that Glade already depends on (`.venv/bin/rnsd`), or install it anywhere with `pip install rns`.
@@ -56,10 +62,21 @@ For a spare machine or a VPS that everyone can reach. `rnsd` comes with the `rns
    ```
 
    `enable_transport = Yes` is what lets the node pass packets and announces between the clients. Every interface needs `enabled = yes`, or RNS skips it without saying so.
-2. Run it: `rnsd` (or `rnsd --config /path/to/dir`). Keep it running with a process manager of your choice, for example a systemd service. Check the log for `TCPServerInterface ... listening`.
+2. Run it: `rnsd` (or `rnsd --config /path/to/dir`). Keep it running with a process manager of your choice, for example a systemd service. `rnsd` prints nothing to the terminal with this config: it writes `logfile` in its config folder, and with `loglevel = 4` that file only says "Started rnsd". Check that it listens with `ss -ltn | grep 4965` (or from another machine: `nc -vz node-address 4965`).
 3. Open the TCP port in the node's firewall (for example `ufw allow 4965/tcp`) and in the cloud provider's security group if there is one.
 4. On every Glade instance: Network settings, **node** = `node-address:4965`, Save, restart Glade.
 5. Add each other as contacts and chat. The first message may wait a few seconds for the other side's announce to travel through the node; the Forager retries by itself and also as soon as the announce arrives.
+
+## If it does not connect
+
+Glade's own RNS log is `<data folder>/reticulum/logfile` (default data folder: `~/.local/share/glade`). Look at its last lines:
+
+- `Initial connection ... could not be established: [Errno 111] Connection refused`: nothing listens on that host and port (node not running, wrong port, or a firewall that rejects).
+- `... [Errno -2] Name or service not known`: the host name does not resolve.
+- A firewall that silently drops the packets (not tested here, no such firewall on the QA machine): expect no clear error, only a long wait. Test the port from the other machine with `nc -vz node-address 4965` first.
+- `AutoInterface ... No multicast echoes received`: the local-network side cannot find peers. It is unrelated to the internet node and appears on many Wi-Fi networks.
+
+Glade retries the connection by itself every 5 seconds. Messages stay pending until it works.
 
 ## Reachability, firewalls and CGNAT
 

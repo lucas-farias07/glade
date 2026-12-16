@@ -7,12 +7,14 @@ Glade is a peer-to-peer chat that works over several networks. Read `docs/06-pla
 - Commit every time a part works, so each step is rollback-safe. Message format:
 
 ```
-<Summary: one line, imperative>
+<Summary: one short line, imperative, about 50 characters>
 
-<Description: what changed and why>
+<Description: 1 to 3 short lines, only what is not obvious from the diff>
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
 ```
+
+- Keep both short. Summary example: `Fix hop overflow at 255`. No file lists, no test counts, no play-by-play. Longer detail belongs in the docs, not the commit.
 
 - Stage only the files for the part. Tests must pass before each commit.
 

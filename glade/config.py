@@ -1,2 +1,5 @@
+import os
 from pathlib import Path
-KEY_PATH = Path(Path.home() / ".local" / "share" / "glade")
+
+# GLADE_HOME overrides the data folder (used by tests so they never touch real keys).
+KEY_PATH = Path(os.environ.get("GLADE_HOME") or Path.home() / ".local" / "share" / "glade")

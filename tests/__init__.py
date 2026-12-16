@@ -1,0 +1,29 @@
+"""Tests never touch ~/.local/share/glade: GLADE_HOME points at a temp folder,
+set here because glade.config reads it at import time."""
+import atexit
+import os
+import shutil
+import tempfile
+import unittest
+
+_HOME = tempfile.mkdtemp(prefix="glade-test-")
+os.environ["GLADE_HOME"] = _HOME
+atexit.register(shutil.rmtree, _HOME, ignore_errors=True)
+
+from nacl.signing import SigningKey  # noqa: E402
+
+from glade.config import KEY_PATH  # noqa: E402
+
+assert str(KEY_PATH) == _HOME, "tests must not use the real data folder"
+
+
+class FreshHome(unittest.TestCase):
+    """Starts every test with an empty data folder."""
+
+    def setUp(self):
+        shutil.rmtree(KEY_PATH, ignore_errors=True)
+        KEY_PATH.mkdir()
+
+
+def pubkey() -> bytes:
+    return bytes(SigningKey.generate().verify_key)

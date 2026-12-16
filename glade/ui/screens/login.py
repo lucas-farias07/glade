@@ -1,19 +1,17 @@
-import json
-
 from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.screen import Screen
 from textual.widgets import Button, Input, Label, Static
 
-from glade.core.forager_model import Forager
-from glade.ui.constants import BANNER, PROFILE
+from glade._mycel import account
+from glade.forest.forager import Forager
+from glade.ui.constants import BANNER
 from glade.ui.screens.menu import MenuScreen
 
 
 class LoginScreen(Screen):
     def compose(self) -> ComposeResult:
-        username = json.loads(PROFILE.read_text())["username"]
-        self.username = username
+        username = self.username = account.read_username()
         with Vertical(classes="box"):
             yield Static(BANNER, classes="banner")
             yield Label(f"<logging in as {username}>")
@@ -36,11 +34,11 @@ class LoginScreen(Screen):
 
     def do_login(self, pwd: str) -> None:
         try:
-            forager = Forager(None, None, name=self.username, pwd=pwd)
-        except ValueError:
+            identity = account.login(pwd)
+        except account.LoginError:
             self.failed()
             return
-        self.succeeded(forager)
+        self.succeeded(Forager(identity, self.username))
 
     def failed(self) -> None:
         self.query_one("#msg", Label).update("Password incorrect or error in decrypting.")

@@ -4,7 +4,7 @@ from textual.containers import Vertical
 from textual.screen import Screen
 from textual.widgets import Button, Footer, Input, Label
 
-from glade._mycel.contacts import add_contact
+from glade._mycel import account
 from glade.ui.nickname import is_markup
 
 
@@ -14,8 +14,8 @@ class AddContactScreen(Screen):
     def compose(self) -> ComposeResult:
         with Vertical(classes="box"):
             yield Label("Add contact")
-            yield Input(placeholder="Contact key", id="key")
-            yield Input(placeholder="Nickname", id="nick")
+            yield Input(placeholder="Contact key or glade: link", id="key")
+            yield Input(placeholder="Nickname (optional if the link has one)", id="nick")
             yield Label("", id="msg")
             yield Button("Add", variant="primary", id="add")
             yield Button("Back", id="back")
@@ -31,19 +31,12 @@ class AddContactScreen(Screen):
         self.submit()
 
     def submit(self) -> None:
-        key = self.query_one("#key", Input).value.strip()
+        key = self.query_one("#key", Input).value
         nick = self.query_one("#nick", Input).value
-        msg = self.query_one("#msg", Label)
-        if not key:
-            msg.update("Key required.")
-            return
         try:
-            saved = add_contact(nick, key)
+            nick = account.add_friend(key, nick)
         except ValueError as e:
-            msg.update(str(e))
-            return
-        if not saved:
-            msg.update("Nickname already exists.")
+            self.query_one("#msg", Label).update(str(e))
             return
         self.app.notify(f"Added {nick}", markup=is_markup(nick))
         self.app.pop_screen()

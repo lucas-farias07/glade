@@ -2,7 +2,7 @@ import RNS, LXMF
 from glade.config import KEY_PATH
 from pathlib import Path
 
-from glade.core.basket_model import Basket, BasketState
+from glade.core.basket import Basket, BasketState
 
 class _Birdsong:
     """Announce handler: someone nearby said 'I'm here'."""

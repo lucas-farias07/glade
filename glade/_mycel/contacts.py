@@ -2,6 +2,7 @@ import json
 import os
 import uuid
 
+from glade._mycel.payload import parse_key
 from glade.config import KEY_PATH
 
 CONTACT_FILE = KEY_PATH / "contacts.json"
@@ -25,10 +26,7 @@ def _save(contacts: dict) -> None:
 def add_contact(nickname, key) -> bool:
     if not nickname:
         raise ValueError("nickname required")
-    try:
-        key = bytes.fromhex(key).hex()
-    except ValueError:
-        raise ValueError("key must be hex") from None
+    key = parse_key(key).hex()  # ValueError if not a 32-byte hex Ed25519 key
 
     contacts = load_contacts()
     if any(c["nickname"] == nickname for c in contacts.values()):

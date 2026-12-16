@@ -1,50 +1,11 @@
-from glade.core.forager_model import Forager
-from glade.config import KEY_PATH
-from glade._mycel.identity import IDENTITY_FILE, create_identity
-from getpass import getuser, getpass
-import json
+import sys
+from getpass import getpass
 
-PROFILE = KEY_PATH / "profile.json"
+from glade._mycel import account, payload, qr
+from glade._mycel.identity import user_id
+from glade.forest.forager import Forager
 
-def main_menu() -> None:
-    print("=======================")
-    print("| 1. Add friend       |")
-    print("| 2. Text friend      |")
-    print("| 3. Switch username  |")
-    print("|                     |")
-    print("| -> Ctrl+c to exit   |")
-    print("=======================")
-
-def main() -> None:
-    if not IDENTITY_FILE.exists():
-        print("first time here, let's create your identity")
-        username = ""
-        username = input("(empty for device name) username-> ").strip()
-        if username == "":
-            username = getuser()
-
-
-        while True:
-            pwd = getpass("passphrase (empty = none)-> ")
-            if pwd == "":
-                pwd = None
-                print("no passphrase: anyone who copies your key file can act as you")
-            else:
-                if len(pwd) < 8:
-                    print("short passphrase: protects against casual access, "
-                        "not against someone who copies your file")
-                if getpass("repeat-> ") != pwd:
-                    print("they don't match, try again")
-                    continue
-            try:
-                create_identity(pwd)
-                break
-            except ValueError as e:      # shorter than the minimum length
-                print(e)
-
-        PROFILE.write_text(json.dumps({"username": username}))
-
-    print("""
+BANNER = """
     ===============================================
     #######  #        #######  #####    #######
     #        #        #     #  #    #   #
@@ -52,30 +13,104 @@ def main() -> None:
     #     #  #        #     #  #    #   #
     #######  #######  #     #  #####    #######
     ===============================================
-    """)
+"""
 
-    username = json.loads(PROFILE.read_text())["username"]
-    print(f"<logging in as {username}>")
-    logged = False
+MENU = """\
+=======================
+| 1. Add friend       |
+| 2. Text friend      |
+| 3. Switch username  |
+| 4. Exit             |
+|                     |
+| Ctrl+C/Ctrl+D exit  |
+======================="""
 
-    while not logged:
-        pwd_in = getpass("pwd-> ")
+
+def secret(prompt: str) -> str:
+    # getpass reads the terminal, not a pipe. Piped input (tests) must still work.
+    return getpass(prompt) if sys.stdin.isatty() else input(prompt)
+
+
+def first_run() -> None:
+    print("first time here, let's create your identity")
+    username = input("(empty for device name) username-> ").strip()
+    while True:
+        pwd = secret("passphrase (empty = none)-> ")
+        repeat = secret("repeat-> ") if pwd else ""
         try:
-            lucas = Forager(None, None, name=username, pwd=pwd_in)
-            logged = True
+            warning = account.setup(username, pwd, repeat)
+            break
         except ValueError as e:
-            print("Password incorrect or error in decrypting.")
+            print(e)
+    if warning:
+        print(warning)
 
-    print()
-    print("<Log-in successful")
-    print()
-    print("Your key(public key) ->\n", lucas.identity.get_public_key().hex())
-    main_menu()
-    input("-> ")
-    if input == "1":
+
+def log_in(username: str):
+    print(f"<logging in as {username}>")
+    while True:
+        try:
+            return account.login(secret("pwd-> "))
+        except account.LoginError as e:
+            print(e)
+
+
+def show_key(identity, username: str) -> None:
+    art = qr.render(account.my_payload(identity, username))
+    print("\nYour key (public key) ->\n", user_id(identity).hex())
+    print("\nShow this QR code to a friend:")
+    print(qr.ansi(art) if sys.stdout.isatty() else art)  # explicit black-on-white on a terminal
+
+
+def add_friend() -> None:
+    text = input("Friend's key or glade: link-> ")
+    try:
+        _, hint = payload.decode(text)
+    except ValueError as e:
+        print(e)
+        return
+    nickname = input(f"Nickname{f' [{hint}]' if hint else ''}-> ")
+    try:
+        print(f"Added {account.add_friend(text, nickname)}")
+    except ValueError as e:
+        print(e)
+
+
+def run() -> None:
+    if not account.has_identity():
+        first_run()
+    print(BANNER)
+
+    username = account.read_username()
+    forager = Forager(log_in(username), username)
+    print("\n<Log-in successful>")
+    show_key(forager.identity, username)
+
+    while True:
         print()
-        new_friend_key = input("Friend's key:")
-        
+        print(MENU)
+        match input("-> ").strip():
+            case "1":
+                add_friend()
+            case "2":
+                print("Not implemented yet.")
+            case "3":
+                new = input("New username (empty = cancel)-> ").strip()
+                if new:
+                    forager.name = account.save_username(new)
+                    print(f"Username is now {forager.name}")
+            case "4":
+                return
+            case _:
+                print("Choose 1-4.")
+
+
+def main() -> None:
+    try:
+        run()
+    except (KeyboardInterrupt, EOFError):  # Ctrl+C / Ctrl+D
+        print()
+
 
 if __name__ == "__main__":
     main()

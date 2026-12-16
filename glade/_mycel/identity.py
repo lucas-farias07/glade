@@ -1,12 +1,11 @@
 import os
 import RNS
-from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import (
     BestAvailableEncryption, Encoding, NoEncryption, PrivateFormat,
     load_ssh_private_key,
 )
+from nacl.signing import SigningKey
 
 from glade.config import KEY_PATH
 
@@ -15,15 +14,23 @@ MIN_PASSPHRASE_LEN = 4
 
 
 def _identity(key: Ed25519PrivateKey):
+    """RNS identity whose keys are the Ed25519 key and its standard X25519 conversion.
+
+    RNS private key = X25519 private (32) + Ed25519 seed (32). The X25519 part is the
+    libsodium conversion, so the same key pair works for packet.py and for RNS.
+    """
     seed = key.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
-    
-    x = HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
-             info=b"glade-x25519-v1").derive(seed)
+    x25519 = bytes(SigningKey(seed).to_curve25519_private_key())
 
     identity = RNS.Identity(create_keys=False)
-    identity.load_private_key(x + seed)
+    identity.load_private_key(x25519 + seed)
 
     return identity
+
+
+def user_id(identity) -> bytes:
+    """The user ID: the 32-byte Ed25519 public key (not RNS's 64-byte public key)."""
+    return identity.sig_pub_bytes
 
 
 def create_identity(pwd, path=IDENTITY_FILE):
@@ -45,6 +52,8 @@ def create_identity(pwd, path=IDENTITY_FILE):
 
 
 def load_identity(pwd=None, path=IDENTITY_FILE):
+    """Raises ValueError (wrong passphrase) or TypeError (passphrase given for an
+    unencrypted key, or missing for an encrypted one)."""
     key = load_ssh_private_key(path.read_bytes(),
                                password=pwd.encode() if pwd else None)
 

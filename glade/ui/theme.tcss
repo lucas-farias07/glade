@@ -24,3 +24,5 @@ ListItem { background: black; color: $success; padding: 0 1; }
 ListItem.-highlight, ListView:focus > ListItem.-highlight { background: $success; color: black; }
 ListItem.-highlight Label { background: $success; color: black; }
 #detail { margin-top: 1; }
+#qr-wrap { height: auto; margin-bottom: 1; }
+#qr { width: auto; }

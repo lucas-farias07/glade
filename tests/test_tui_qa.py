@@ -40,6 +40,30 @@ class MarkupInTypedText(FreshHome, unittest.IsolatedAsyncioTestCase):
             await press(pilot, "#add")
             self.assertIn("'[/]'", label(add))
 
+    async def test_enter_in_the_username_box_does_not_create_an_identity_without_a_passphrase(self):
+        app = GladeApp()
+        async with app.run_test(size=SIZE) as pilot:
+            await pilot.press(*"bob", "enter")
+            await pilot.pause()
+            self.assertFalse(account.has_identity())
+            self.assertEqual(app.screen.focused.id, "pwd")
+            await pilot.press(*"secret1", "enter")        # a passphrase: on to the repeat box
+            await pilot.pause()
+            self.assertFalse(account.has_identity())
+            self.assertEqual(app.screen.focused.id, "pwd2")
+            await pilot.press(*"secret1", "enter")
+            await pilot.pause()
+            self.assertTrue(account.has_identity())
+            self.assertTrue(account.identity.needs_passphrase())
+
+    async def test_enter_in_an_empty_passphrase_box_chooses_no_passphrase(self):
+        app = GladeApp()
+        async with app.run_test(size=SIZE) as pilot:
+            await pilot.press(*"bob", "enter", "enter")
+            await pilot.pause()
+            self.assertTrue(account.has_identity())
+            self.assertFalse(account.identity.needs_passphrase())
+
     async def test_a_damaged_identity_file_is_explained_and_login_stops(self):
         account.setup("bob", "", "")
         account.identity.IDENTITY_FILE.write_bytes(b"")

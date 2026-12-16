@@ -28,6 +28,13 @@ class FreshHome(unittest.TestCase):
         (KEY_PATH / "settings.json").write_text('{"rns": false}')
 
 
+def slow(test):
+    """Mark a slow or live test (real RNS, real processes, long waits) with `@slow`. The
+    commit suite (`scripts/check.sh`) skips it; `scripts/check.sh --all` runs it."""
+    return unittest.skipUnless(os.environ.get("GLADE_ALL_TESTS"),
+                               "slow: run it with scripts/check.sh --all")(test)
+
+
 def pubkey() -> bytes:
     return bytes(SigningKey.generate().verify_key)
 
@@ -83,3 +90,10 @@ def instant_buttons():
         real(self, *args, **kwargs)
         self.active_effect_duration = 0
     return mock.patch.object(Button, "__init__", init)
+
+
+async def press(pilot, selector):
+    """Press a button of the current screen. Much quicker than pilot.click, which moves a
+    pretend mouse and waits; what the tests check is the screen's reaction, not the mouse."""
+    pilot.app.screen.query_one(selector).press()
+    await pilot.pause()

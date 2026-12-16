@@ -1,0 +1,140 @@
+"""RNS transport, the parts that do not need a running Reticulum (RNS can start only
+once per process; the real two-process run is in test_rns_live.py)."""
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import RNS
+
+from glade._mycel import identity, packet
+from glade.river import rns
+from tests import FreshHome, pubkey
+
+
+class DestinationTest(FreshHome):
+    def test_destination_is_computed_from_the_32_byte_key_alone(self):
+        ident = identity.create_identity(None)
+        key = identity.user_id(ident)
+        mine = RNS.Destination.hash(ident, rns.APP, rns.ASPECT)   # what the owner listens on
+        self.assertEqual(rns.destination_hash(key), mine)
+        self.assertEqual(identity.public_identity(key).get_public_key(), ident.get_public_key())
+
+    def test_different_keys_different_destinations(self):
+        self.assertNotEqual(rns.destination_hash(pubkey()), rns.destination_hash(pubkey()))
+
+    def test_loaded_identity_gives_the_same_destination(self):
+        ident = identity.create_identity("pass1")
+        again = identity.load_identity("pass1")
+        self.assertEqual(rns.destination_hash(identity.user_id(again)),
+                         RNS.Destination.hash(ident, rns.APP, rns.ASPECT))
+
+
+class PayloadLimitTest(FreshHome):
+    """The numbers written in docs/03-messages.md."""
+
+    def test_limit_values(self):
+        self.assertEqual((RNS.Reticulum.MTU, RNS.Packet.ENCRYPTED_MDU), (500, 383))
+        self.assertEqual(rns.MAX_PACKET, 383)
+        self.assertEqual(packet.MIN_LEN, 146)
+        self.assertEqual(rns.MAX_PACKET - packet.MIN_LEN, 237)
+
+    def _raw_len(self, n):
+        dest = RNS.Destination(identity.public_identity(pubkey()), RNS.Destination.OUT,
+                               RNS.Destination.SINGLE, rns.APP, rns.ASPECT)
+        p = RNS.Packet(dest, b"x" * n)
+        p.pack()
+        return len(p.raw)
+
+    def test_a_full_packet_fits_with_room_for_a_transport_header(self):
+        # direct header is 19 bytes, a packet that went through a transport node has 16 more
+        self.assertLessEqual(self._raw_len(rns.MAX_PACKET) + 16, RNS.Reticulum.MTU)
+
+    def test_rns_refuses_far_bigger_payloads(self):
+        with self.assertRaises(IOError):
+            self._raw_len(RNS.Packet.ENCRYPTED_MDU + 40)
+
+    def test_text_of_exactly_the_limit_makes_a_packet_that_fits(self):
+        seed = identity.create_identity(None).sig_prv_bytes
+        p = packet.seal(seed, pubkey(), "a" * (rns.MAX_PACKET - packet.MIN_LEN))
+        self.assertEqual(len(p.to_bytes()), rns.MAX_PACKET)
+
+
+class ConfigTest(FreshHome):
+    def test_default_config_is_local_only(self):
+        path = rns.write_config(Path(tempfile.mkdtemp(dir=os.environ["GLADE_HOME"])) / "ret")
+        text = path.read_text()
+        self.assertIn("type = AutoInterface", text)
+        self.assertNotIn("TCP", text)
+        self.assertIn("share_instance = No", text)      # never attach to a user's own rnsd
+        self.assertIn("enable_transport = No", text)
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+
+    def test_opted_in_nodes_are_added(self):
+        path = rns.write_config(Path(os.environ["GLADE_HOME"]) / "ret", ["a.example:4965", "b.example:1"])
+        text = path.read_text()
+        self.assertIn("target_host = a.example", text)
+        self.assertIn("target_port = 4965", text)
+        self.assertIn("target_host = b.example", text)
+
+    def test_config_parses_with_rns_own_parser(self):
+        from RNS.vendor.configobj import ConfigObj
+        path = rns.write_config(Path(os.environ["GLADE_HOME"]) / "ret", ["a.example:4965"])
+        c = ConfigObj(str(path))
+        self.assertEqual(set(c["interfaces"]), {"Local network", "Node 1"})
+        self.assertEqual(c["interfaces"]["Node 1"]["target_port"], "4965")
+
+
+class SendTest(FreshHome):
+    def setUp(self):
+        super().setUp()
+        self.t = rns.RnsTransport(identity.create_identity(None), Path(os.environ["GLADE_HOME"]) / "r")
+        self.results = []
+
+    def send(self, receipt):
+        with mock.patch.object(rns.RNS, "Packet") as P:
+            P.return_value.send.return_value = receipt
+            self.t.send(b"x", pubkey(), self.results.append)
+
+    def test_no_interface_fails_at_once(self):
+        self.send(False)
+        self.assertEqual(self.results, [False])
+
+    def test_proof_then_timeout_reports_only_once(self):
+        receipt = mock.Mock()
+        self.send(receipt)
+        self.assertEqual(self.results, [])
+        receipt.set_timeout.assert_called_once_with(rns.ACK_TIMEOUT)
+        receipt.set_delivery_callback.call_args[0][0](receipt)
+        receipt.set_timeout_callback.call_args[0][0](receipt)
+        self.assertEqual(self.results, [True])
+
+    def test_timeout_reports_failure(self):
+        receipt = mock.Mock()
+        self.send(receipt)
+        receipt.set_timeout_callback.call_args[0][0](receipt)
+        self.assertEqual(self.results, [False])
+
+    def test_exception_from_rns_is_a_failure_not_a_crash(self):
+        with mock.patch.object(rns.RNS, "Packet", side_effect=IOError("too big")):
+            self.t.send(b"x", pubkey(), self.results.append)
+        self.assertEqual(self.results, [False])
+
+    def test_incoming_and_announces_reach_callbacks_only_while_running(self):
+        got, peers = [], []
+        self.t.on_packet(got.append)
+        self.t.on_peer(peers.append)
+        self.t._received(b"data", None)
+        self.t._heard(pubkey())
+        self.assertEqual((got, peers), ([], []))
+        self.t._running = True
+        self.t._received(bytearray(b"data"), None)
+        other = pubkey()
+        self.t._heard(other)
+        self.t._heard(identity.user_id(self.t._identity))   # our own announce is ignored
+        self.assertEqual((got, peers), ([b"data"], [other]))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -5,7 +5,7 @@ from cryptography.hazmat.primitives.serialization import (
     BestAvailableEncryption, Encoding, NoEncryption, PrivateFormat,
     load_ssh_private_key,
 )
-from nacl.signing import SigningKey
+from nacl.signing import SigningKey, VerifyKey
 
 from glade.config import KEY_PATH
 
@@ -25,6 +25,17 @@ def _identity(key: Ed25519PrivateKey):
     identity = RNS.Identity(create_keys=False)
     identity.load_private_key(x25519 + seed)
 
+    return identity
+
+
+def public_identity(key: bytes):
+    """RNS identity of someone else, from their 32-byte Ed25519 public key alone.
+
+    RNS public key = X25519 public (the standard conversion of `key`) + Ed25519 public.
+    It has the same hash as that person's own identity, so both sides compute the
+    same RNS destination without ever exchanging an RNS key."""
+    identity = RNS.Identity(create_keys=False)
+    identity.load_public_key(bytes(VerifyKey(key).to_curve25519_public_key()) + key)
     return identity
 
 

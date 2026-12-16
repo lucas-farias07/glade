@@ -17,6 +17,8 @@ import time
 import unittest
 from pathlib import Path
 
+from tests import slow
+
 ROOT = Path(__file__).resolve().parent.parent
 TARGET = 10.0   # seconds, the delay target from docs/03-messages.md
 LAST_DELAYS: dict[str, float] = {}
@@ -84,6 +86,7 @@ class Node:
         self.p.wait(timeout=20)
 
 
+@slow
 @unittest.skipIf(os.environ.get("GLADE_SKIP_LIVE"), "GLADE_SKIP_LIVE is set")
 class LiveTest(unittest.TestCase):
     def both_ways(self, a, b, settle=3.0):
@@ -181,6 +184,7 @@ def can_unshare() -> bool:
         return False
 
 
+@slow
 @unittest.skipUnless(can_unshare(), "needs `unshare -Urn` (unprivileged user and network namespaces)")
 @unittest.skipIf(os.environ.get("GLADE_SKIP_LIVE"), "GLADE_SKIP_LIVE is set")
 class NetnsTest(unittest.TestCase):

@@ -17,9 +17,10 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
 - Stage only the files for the part. Tests must pass before each commit.
 
 ## Tests
-- Run: `.venv/bin/python -m unittest discover -s tests -t .` (unittest, not pytest).
-- Tests never touch the real data folder. Use `GLADE_HOME` with a temporary directory.
-- The fast **commit suite** (`scripts/check.sh`, once it exists) must pass before every check-in.
+- **Before every check-in run `scripts/check.sh`** (the commit suite): about 6 seconds, no real RNS, no network, exits non-zero on failure. `scripts/check.sh --all` also runs the slow and live tests (about 40 seconds). `scripts/install-hooks.sh` installs a git `pre-commit` hook that runs it (the user decides whether to install it; do not install it yourself).
+- Mark a slow or live test with `@slow` (from `tests/__init__.py`): it stays out of the commit suite and runs only with `--all`.
+- Run one module: `.venv/bin/python -m unittest tests.test_forager` (unittest, not pytest). The whole suite in one process: `.venv/bin/python -m unittest discover -s tests -t .`.
+- Tests never touch the real data folder. Use `GLADE_HOME` with a temporary directory (`tests/__init__.py` does it and checks it).
 
 ## Before adding a feature: model it in TLA+
 Features that change message state, delivery, dedup, retry, relaying or the crypto flow get a TLA+ model first. Pure UI or docs changes can skip it.

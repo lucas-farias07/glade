@@ -6,6 +6,7 @@ class BasketState(Enum):
     SENT = 0
     PENDING = 1
     TO_RETRY = 2
+    RECEIVED = 3  # a basket someone sent to us
 
 @dataclass
 class Basket:
